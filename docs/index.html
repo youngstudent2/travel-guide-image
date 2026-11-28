@@ -115,7 +115,7 @@
 
   /* Showcase tabs & linked real guide frames */
   .showcase-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--s-4); margin-bottom: var(--s-5); }
-  .showcase-panel { height: 472px; min-height: 0; }
+  .showcase-panel { height: clamp(468px, 52svh, 580px); min-height: 0; }
   .showcase-panel > .grid { height: 100%; }
   .showcase-card {
     display: flex; flex-direction: column; height: 100%; padding: 0; overflow: hidden;
@@ -145,15 +145,19 @@
   }
 
   /* 2x2 live feature cards */
-  #features .panel { --p-h: 312px; }
+  #features .panel { --p-h: 344px; max-height: 468px; }
   #features .panel--dg { background: var(--surface); border: 1px solid var(--line); }
+  #features .stage > .at-rise { --ay: clamp(22px, 5%, 36px); }
+  @media (min-width: 1024px) {
+    #features .card--open { justify-content: flex-start; }
+  }
   @media (min-width: 640px) and (max-width: 1023px) {
     #showcase { --h: 2; }
     #features { --h: 2; }
-    #features .panel { --p-h: 248px; }
+    #features .panel { --p-h: 248px; max-height: none; }
   }
   @media (max-width: 639px) {
-    #features .panel { --p-h: 204px; }
+    #features .panel { --p-h: 204px; max-height: none; }
     #features .ui-chat__day { display: none; }
     #features .stage { --fade-h: 40px; }
   }
@@ -437,7 +441,7 @@
             <p>所有增删改都在 AI 对话里完成，模型调用高德实时核验店名、评分、距离与天气雨备。</p>
             <div class="panel" data-fx="painterly-landscape" data-fx-seed="21" data-fx-palette='{"bg":"#a3b0b6","accent":"#c49a6c"}' data-fx-params='{"speed":0,"drift":0,"blur":1,"brush":0.35,"slope":0,"hillY":0.3,"horizon":0.62}'>
               <div class="stage stage--fade-b">
-                <div class="at-rise fit" style="--fit-max:420px;--ax:max(24px, 50% - 210px);--ay:34px;--ay-sm:16px" data-ui-loop>
+                <div class="at-rise fit to-edge" style="--fit-max:500px;--ax:max(20px, 50% - 250px);--ay:24px;--ay-sm:16px" data-ui-loop>
                   <div class="ui ui-panel ui-chat" data-ui="chat">
                     <div class="ui-head">
                       <span class="ui-agent" aria-hidden="true"></span>
@@ -453,16 +457,25 @@
                       <div class="ui-msg ui-msg--bot" data-chat-a>
                         <span class="ui-agent ui-msg__av" aria-hidden="true"></span>
                         <span class="ui-msg__col">
-                          <span class="ui-chat__answer">已核验 <b>11 个分店与步行/打车耗时</b>，拆成 5 张时段卡并输出 2 张 1360px 每日长图。</span>
+                          <span class="ui-chat__answer">已核验 <b>11 个高分分店与步行/打车耗时</b>，拆成 5 张时段卡并输出 2 张 1360px 每日长图。</span>
                           <span class="ui-chat__srcs">
-                            <span class="ui-chat__src"><svg class="ui-icon" viewBox="0 0 16 16"><circle cx="8" cy="7" r="2.2"/><path d="M8 14s4.5-3.6 4.5-7a4.5 4.5 0 1 0-9 0c0 3.4 4.5 7 4.5 7z"/></svg>高德实查</span>
+                            <span class="ui-chat__src"><svg class="ui-icon" viewBox="0 0 16 16"><circle cx="8" cy="7" r="2.2"/><path d="M8 14s4.5-3.6 4.5-7a4.5 4.5 0 1 0-9 0c0 3.4 4.5 7 4.5 7z"/></svg>高德 4.5 分核验</span>
                             <span class="ui-chat__src"><svg class="ui-icon" viewBox="0 0 16 16"><path d="M4 2.5h5l3 3v8H4z"/><path d="M9 2.5v3h3"/></svg>render_guide</span>
                           </span>
                         </span>
                       </div>
+                      <div class="ui-msg ui-msg--me">
+                        <span class="ui-msg__text">下午要是下雨不想爬马鞍山，顺路换个室内点再搜附近高分晚饭。</span>
+                      </div>
+                      <div class="ui-msg ui-msg--bot">
+                        <span class="ui-agent ui-msg__av" aria-hidden="true"></span>
+                        <span class="ui-msg__col">
+                          <span class="ui-chat__answer">已补入雨备：打车 14 分去 <b>柳州工业博物馆</b>，出馆步行 704 米直达 4.4 分柳元元鸭脚煲。</span>
+                        </span>
+                      </div>
                     </div>
                     <div class="ui-chat__input">
-                      <span class="ui-chat__ph">继续调整第二天午饭或改雨天备选</span>
+                      <span class="ui-chat__ph">继续调整第二天午饭或沿途打卡点</span>
                       <span class="ui-chat__send" aria-hidden="true"><svg viewBox="0 0 16 16" width="14" height="14"><path d="M8 13V3.5M3.8 7.5 8 3.3l4.2 4.2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
                     </div>
                   </div>
@@ -477,21 +490,41 @@
             <p>按 WORKFLOW.md 自动串联搜点、算路、找图、落盘与无头截图，无需手动切换网页。</p>
             <div class="panel" data-fx="painterly-landscape" data-fx-seed="34" data-fx-palette='{"bg":"#d9ccb7","surface":"#e9e0d2","ink":"#2a2622","accent":"#a8794a"}' data-fx-params='{"speed":0,"drift":0,"blur":1,"brush":0.3,"slope":0,"hillY":0.28,"horizon":0.64}'>
               <div class="stage">
-                <div class="at-rise fit" style="--fit-max:430px;--ax:max(24px, 50% - 215px);--ay:28px;--ay-sm:16px" data-ui-still>
+                <div class="at-rise fit" style="--fit-max:504px;--ax:max(20px, 50% - 252px);--ay:24px;--ay-sm:16px" data-ui-still>
                   <div class="ui ui-panel ui-pipe" data-ui="pipeline-board">
                     <div class="ui-pipe__head">
                       <svg class="ui-icon ui-pipe__branch" viewBox="0 0 16 16" aria-hidden="true"><circle cx="4.5" cy="3.5" r="1.5"/><circle cx="4.5" cy="12.5" r="1.5"/><circle cx="11.5" cy="5" r="1.5"/><path d="M4.5 5v6M11.5 6.5c0 2.6-2.2 3.6-5.6 4.6"/></svg>
                       <span class="ui-pipe__repo">liuzhou-2days</span><i class="ui-pipe__slash">/</i><code class="ui-pipe__ref">mcp</code>
+                      <span class="ui-pipe__run">#5</span>
                       <span class="ui-spacer"></span>
-                      <span class="ui-pipe__total"><svg class="ui-icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8.5" r="5.5"/><path d="M8 5.5v3l2 1.25M6.5 1.75h3"/></svg><span data-pipe-total>14s</span></span>
+                      <span class="ui-pipe__total"><svg class="ui-icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8.5" r="5.5"/><path d="M8 5.5v3l2 1.25M6.5 1.75h3"/></svg><span data-pipe-total>16s</span></span>
                       <span class="ui-chip ui-chip--ink ui-chip--live ui-pipe__chip" data-pipe-chip data-done="已完成">运行中</span>
                     </div>
+                    <div class="ui-pipe__commit">
+                      <span class="ui-avatar" data-tone="4">AI</span>
+                      <span class="ui-pipe__msg">按高德评分筛店并顺路排卡</span>
+                      <code class="ui-pipe__sha">trip.json</code>
+                      <button class="ui-btn ui-btn--ghost ui-btn--sm ui-pipe__btn" type="button" tabindex="-1" data-pipe-btn data-done="重跑">暂停</button>
+                    </div>
                     <ol class="ui-pipe__steps">
-                      <li class="ui-pipe__step is-done" data-step="places"><span class="ui-pipe__ico"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-pipe__name"><span class="ui-pipe__tool" aria-hidden="true"><img data-icon="google-maps" src="assets/icons/google-maps.svg" width="16" height="16" loading="lazy" alt=""></span><span class="ui-pipe__nm">search_places</span></span><code class="ui-pipe__cmd">高德搜点 11 站</code><span class="ui-pipe__time" data-time>3s</span><span class="ui-pipe__bar"><i></i></span></li>
-                      <li class="ui-pipe__step is-done" data-step="route"><span class="ui-pipe__ico"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-pipe__name"><span class="ui-pipe__tool" aria-hidden="true"><img data-icon="nodejs" src="assets/icons/nodejs.svg" width="16" height="16" loading="lazy" alt=""></span><span class="ui-pipe__nm">plan_route</span></span><code class="ui-pipe__cmd">步行/打车实查</code><span class="ui-pipe__time" data-time>4s</span><span class="ui-pipe__bar"><i></i></span></li>
-                      <li class="ui-pipe__step is-run" data-step="photos" style="--k:0.65"><span class="ui-pipe__ico"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-pipe__name"><span class="ui-pipe__tool" aria-hidden="true"><img data-icon="google-photos" src="assets/icons/google-photos.svg" width="16" height="16" loading="lazy" alt=""></span><span class="ui-pipe__nm">search_photos</span></span><code class="ui-pipe__cmd">Wikimedia 实拍</code><span class="ui-pipe__time" data-time="3s">2s</span><span class="ui-pipe__bar"><i></i></span></li>
-                      <li class="ui-pipe__step" data-step="render"><span class="ui-pipe__ico"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-pipe__name"><span class="ui-pipe__tool" aria-hidden="true"><img data-icon="google-chrome" src="assets/icons/google-chrome.svg" width="16" height="16" loading="lazy" alt=""></span><span class="ui-pipe__nm">render_guide</span></span><code class="ui-pipe__cmd">导出 1360px JPG</code><span class="ui-pipe__time" data-time="4s">排队中</span><span class="ui-pipe__bar"><i></i></span></li>
+                      <li class="ui-pipe__step is-done" data-step="places"><span class="ui-pipe__ico"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-pipe__name"><span class="ui-pipe__tool" aria-hidden="true"><img data-icon="google-maps" src="assets/icons/google-maps.svg" width="16" height="16" loading="lazy" alt=""></span><span class="ui-pipe__nm">search_places</span></span><code class="ui-pipe__cmd">核验 11 站坐标与门牌</code><span class="ui-pipe__time" data-time>3s</span><span class="ui-pipe__bar"><i></i></span></li>
+                      <li class="ui-pipe__step is-done" data-step="nearby"><span class="ui-pipe__ico"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-pipe__name"><span class="ui-pipe__tool" aria-hidden="true"><img data-icon="google-maps" src="assets/icons/google-maps.svg" width="16" height="16" loading="lazy" alt=""></span><span class="ui-pipe__nm">nearby_shops</span></span><code class="ui-pipe__cmd">高分店与途经点周边</code><span class="ui-pipe__time" data-time>3s</span><span class="ui-pipe__bar"><i></i></span></li>
+                      <li class="ui-pipe__step is-done" data-step="route"><span class="ui-pipe__ico"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-pipe__name"><span class="ui-pipe__tool" aria-hidden="true"><img data-icon="nodejs" src="assets/icons/nodejs.svg" width="16" height="16" loading="lazy" alt=""></span><span class="ui-pipe__nm">plan_route</span></span><code class="ui-pipe__cmd">步行/打车/公交实查</code><span class="ui-pipe__time" data-time>4s</span><span class="ui-pipe__bar"><i></i></span></li>
+                      <li class="ui-pipe__step is-run" data-step="photos" style="--k:0.65"><span class="ui-pipe__ico"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-pipe__name"><span class="ui-pipe__tool" aria-hidden="true"><img data-icon="google-photos" src="assets/icons/google-photos.svg" width="16" height="16" loading="lazy" alt=""></span><span class="ui-pipe__nm">search_photos</span></span><code class="ui-pipe__cmd">Wikimedia 地标与菜品</code><span class="ui-pipe__time" data-time="2s">1s</span><span class="ui-pipe__bar"><i></i></span></li>
+                      <li class="ui-pipe__step" data-step="render"><span class="ui-pipe__ico"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-pipe__name"><span class="ui-pipe__tool" aria-hidden="true"><img data-icon="google-chrome" src="assets/icons/google-chrome.svg" width="16" height="16" loading="lazy" alt=""></span><span class="ui-pipe__nm">render_guide</span></span><code class="ui-pipe__cmd">无头导出 1360px JPG</code><span class="ui-pipe__time" data-time="4s">排队中</span><span class="ui-pipe__bar"><i></i></span></li>
                     </ol>
+                    <div class="ui-pipe__log" aria-hidden="true">
+                      <span class="ui-pipe__line" data-step="places"><b>$</b>amap.search_places("青云民生市场", city="柳州")</span>
+                      <span class="ui-pipe__line" data-step="places">matched 11 verified POIs · GCJ02 -&gt; WGS84</span>
+                      <span class="ui-pipe__line" data-step="nearby"><b>$</b>amap.nearby_shops(radius=600, sort="rating")</span>
+                      <span class="ui-pipe__line" data-step="nearby">螺搭档 4.5 分 · 柳元元 4.4 分 · 糖叙 4.0 分</span>
+                      <span class="ui-pipe__line" data-step="route"><b>$</b>amap.plan_route(mode="walk|drive")</span>
+                      <span class="ui-pipe__line" data-step="route">步行 11 段 + 打车 4 段实查耗时写入 transport</span>
+                      <span class="ui-pipe__line is-on" data-step="photos"><b>$</b>commons.search_photos("柳州螺蛳粉 / 马鞍山 / 龙潭公园")</span>
+                      <span class="ui-pipe__line is-on" data-step="photos">cached 5 CC-licensed photos to .cache/photos/</span>
+                      <span class="ui-pipe__line" data-step="render"><b>$</b>render_guide(tripId="liuzhou-2days", scale=2)</span>
+                      <span class="ui-pipe__line" data-step="render">2 day JPGs + 5 card JPGs + offline index.html ready</span>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -532,25 +565,28 @@
           <p>所有行程落在 trips/&lt;id&gt;/trip.json，以后改店或换日期，随时一条命令重新输出整套图片。</p>
           <div class="panel" data-fx="painterly-landscape" data-fx-seed="58" data-fx-palette='{"bg":"#cdd6c6","surface":"#dce3d6","ink":"#262d24","accent":"#6c8e63"}' data-fx-params='{"speed":0,"drift":0,"blur":1,"brush":0.3,"slope":0,"hillY":0.32,"horizon":0.6}'>
             <div class="stage">
-              <div class="at-rise fit" style="--fit-max:440px;--ax:max(24px, 50% - 220px);--ay:28px;--ay-sm:16px" data-ui-still>
+              <div class="at-rise fit" style="--fit-max:504px;--ax:max(20px, 50% - 252px);--ay:24px;--ay-sm:16px" data-ui-still>
                 <div class="ui ui-panel ui-term" data-ui="terminal-run">
                   <div class="ui-term__head">
                     <span class="ui-dots" aria-hidden="true"><i></i><i></i><i></i></span>
-                    <span class="ui-term__title">travel-guide-workflow</span>
+                    <span class="ui-term__title">travel-guide-image</span>
                     <span class="ui-meta">shell</span>
                     <span class="ui-spacer"></span>
                     <span class="ui-chip ui-chip--plain ui-term__branch"><svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="3.5" r="1.5"/><circle cx="5" cy="12.5" r="1.5"/><circle cx="11.5" cy="5.5" r="1.5"/><path d="M5 5v6M11.5 7c0 2.6-6.5 1.8-6.5 4"/></svg>main</span>
                   </div>
                   <div class="ui-term__screen" data-term-screen>
                     <div class="ui-term__track" data-term-track>
-                      <div class="ui-term__ln ui-term__cmd"><span class="ui-term__cwd">~/travel-guide</span><span class="ui-term__sig">$</span><span class="ui-term__typed" data-term-cmd>npm run render -- trips/liuzhou-2days/trip.json</span></div>
-                      <div class="ui-term__ln ui-term__meter" data-term-out data-term-meter><span class="ui-term__bar" style="--p:1"><i></i></span><span class="ui-term__count" data-term-count>4 / 4 产物</span></div>
+                      <div class="ui-term__ln ui-term__cmd"><span class="ui-term__cwd">~/travel-guide-image</span><span class="ui-term__sig">$</span><span class="ui-term__typed" data-term-cmd>npm run render -- trips/liuzhou-2days/trip.json</span></div>
+                      <div class="ui-term__ln ui-term__meter" data-term-out data-term-meter><span class="ui-term__bar" style="--p:1"><i></i></span><span class="ui-term__count" data-term-count>6 / 6 阶段</span></div>
+                      <div class="ui-term__ln ui-term__log" data-term-out data-term-step><svg class="ui-term__tick" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.4 2.8 2.8 6.2-6.4"/></svg><span class="ui-term__path">Schema 校验 · 2 天 5 张时段卡</span><span class="ui-term__n">11 站</span><span class="ui-term__t">0.1s</span></div>
+                      <div class="ui-term__ln ui-term__log" data-term-out data-term-step><svg class="ui-term__tick" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.4 2.8 2.8 6.2-6.4"/></svg><span class="ui-term__path">极简浅灰底图 · 直连实线与单箭头</span><span class="ui-term__n">Esri</span><span class="ui-term__t">0.6s</span></div>
                       <div class="ui-term__ln ui-term__log" data-term-out data-term-step><svg class="ui-term__tick" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.4 2.8 2.8 6.2-6.4"/></svg><span class="ui-term__path">第1天-青云早市-马鞍山.jpg</span><span class="ui-term__n">1360px</span><span class="ui-term__t">1.1s</span></div>
                       <div class="ui-term__ln ui-term__log" data-term-out data-term-step><svg class="ui-term__tick" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.4 2.8 2.8 6.2-6.4"/></svg><span class="ui-term__path">第2天-龙潭镜湖-风雨桥.jpg</span><span class="ui-term__n">1360px</span><span class="ui-term__t">0.9s</span></div>
-                      <div class="ui-term__ln ui-term__log" data-term-out data-term-step><svg class="ui-term__tick" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.4 2.8 2.8 6.2-6.4"/></svg><span class="ui-term__path">cards/ 5 张分段单卡</span><span class="ui-term__n">JPG 92</span><span class="ui-term__t">0.8s</span></div>
+                      <div class="ui-term__ln ui-term__log" data-term-out data-term-step><svg class="ui-term__tick" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.4 2.8 2.8 6.2-6.4"/></svg><span class="ui-term__path">cards/ 5 张分段单卡高清图</span><span class="ui-term__n">JPG 92</span><span class="ui-term__t">0.7s</span></div>
                       <div class="ui-term__ln ui-term__log" data-term-out data-term-step><svg class="ui-term__tick" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.4 2.8 2.8 6.2-6.4"/></svg><span class="ui-term__path">output/liuzhou-2days/index.html</span><span class="ui-term__n">离线图册</span><span class="ui-term__t">0.2s</span></div>
-                      <div class="ui-term__ln ui-term__done" data-term-out data-term-done><span class="ui-term__ok"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 8.3 2.4 2.4 4.6-5"/></svg></span><b>Done</b><span class="ui-term__dim">2 day image(s), 5 card image(s)</span></div>
-                      <div class="ui-term__ln ui-term__cmd" data-term-next><span class="ui-term__cwd">~/travel-guide</span><span class="ui-term__sig">$</span><span class="ui-term__typed"></span><i class="ui-term__caret" aria-hidden="true"></i></div>
+                      <div class="ui-term__ln ui-term__gap" data-term-out aria-hidden="true"></div>
+                      <div class="ui-term__ln ui-term__done" data-term-out data-term-done><span class="ui-term__ok"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 8.3 2.4 2.4 4.6-5"/></svg></span><b>Done</b><span class="ui-term__dim">2 day image(s), 5 card image(s) in 3.6s</span></div>
+                      <div class="ui-term__ln ui-term__cmd" data-term-next><span class="ui-term__cwd">~/travel-guide-image</span><span class="ui-term__sig">$</span><span class="ui-term__typed"></span><i class="ui-term__caret" aria-hidden="true"></i></div>
                     </div>
                   </div>
                 </div>
