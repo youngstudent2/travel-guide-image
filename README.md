@@ -45,7 +45,7 @@ npm install
 
 ### 2. 配置高德 Web 服务 Key
 
-在高德开放平台创建应用，添加 Key 时将服务平台选为 **Web 服务**，请勿选 **Web 端（JS API）**。在自己的终端执行下面两条命令，按提示输入 Key。[高德官方申请指南](https://lbs.amap.com/api/webservice/guide/create-project/get-key)
+在高德开放平台创建应用，添加 Key 时将服务平台选为 **Web 服务**。在自己的终端执行下面两条命令，按提示输入 Key。[跟着控制台截图申请并配置 Key](https://youngstudent2.github.io/travel-guide-image/amap-key/) · [高德官方申请指南](https://lbs.amap.com/api/webservice/guide/create-project/get-key)
 
 ```sh
 npm run setup

@@ -223,6 +223,7 @@
   .cmd-row { display: grid; gap: var(--s-2); padding: var(--s-4) 0; border-bottom: 1px solid var(--line); }
   .cmd-row__head { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); }
   .cmd-row__title { display: inline-flex; align-items: center; gap: var(--s-3); font-size: var(--t-card); font-weight: 500; }
+  .key-guide-link { justify-self: start; color: var(--action); font-size: var(--t-small); text-decoration: underline; text-underline-offset: 3px; }
   .cmd-code {
     display: flex; align-items: center; justify-content: space-between; gap: var(--s-3);
     padding: 12px 14px; border-radius: var(--r-md); background: var(--p-bg); border: 1px solid var(--line);
@@ -748,7 +749,7 @@
   <section class="section ground-surface" id="setup" style="--hm: 2" aria-labelledby="setup-h">
     <div class="wrap">
       <div class="section-head">
-        <h2 id="setup-h">三步完成本地配置。<span class="muted">高德 Web 服务 Key 免费申请即可开工。</span></h2>
+        <h2 id="setup-h">三步完成本地配置。<span class="muted">准备一个高德 Web 服务 Key。</span></h2>
       </div>
       <div class="grid">
         <div class="span-5">
@@ -759,6 +760,7 @@
             </div>
             <div class="cmd-row">
               <div class="cmd-row__head"><span class="cmd-row__title"><span class="step-num">2</span>写入高德 Web 服务 Key 并自检</span></div>
+              <a class="key-guide-link" href="amap-key/">如何获取高德 Key？查看分步截图</a>
               <div class="cmd-code"><code>npm run setup &amp;&amp; npm run doctor</code><button class="cmd-copy" type="button" data-copy="npm run setup && npm run doctor" aria-label="复制第 2 步配置命令">复制</button></div>
             </div>
             <div class="cmd-row">

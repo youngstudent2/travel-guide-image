@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>高德 Web 服务 Key 申请图解 · 行旅图册</title>
+  <meta name="description" content="跟着高德控制台实拍截图创建应用、选择 Web服务、复制 Key，并在行旅图册本地验证。">
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../assets/system.css">
+  <style>
+    :root {
+      --p-bg: #161c1a; --p-surface: #1f2725; --p-ink: #e3e2da; --p-muted: #adb7af;
+      --p-action: #9fc7b8; --p-action-ink: #161c1a;
+    }
+    .guide { width: min(1024px, calc(100% - 40px)); margin: 0 auto; }
+    .guide a { color: var(--action); text-underline-offset: .22em; }
+    .guide a:hover { text-decoration: underline; }
+    .guide header { padding: 24px 0; border-bottom: 1px solid var(--line-strong); }
+    .intro { padding: clamp(32px, 6vw, 72px) 0 32px; }
+    .guide h1 { font-size: clamp(32px, 5vw, 56px); font-weight: 600; line-height: 1.18; letter-spacing: -.04em; }
+    .intro p { margin-top: 15px; color: var(--muted); }
+    .layout { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: clamp(30px, 5vw, 64px); align-items: start; }
+    .contents { position: sticky; top: 28px; padding: 8px 0 8px 18px; border-left: 2px solid var(--line-strong); }
+    .contents ol { margin: 0; padding: 0 0 0 1.6em; list-style: decimal-leading-zero; }
+    .contents li { padding: 6px 0 6px 4px; color: var(--muted); font-size: 15px; }
+    .contents li::marker { font-family: var(--font-mono); font-size: 12px; }
+    .guide article { min-width: 0; }
+    .step { border-top: 1px solid var(--line-strong); padding: 28px 0 36px; scroll-margin-top: 16px; }
+    .step h2 { display: flex; gap: 12px; align-items: baseline; font-size: clamp(22px, 3vw, 30px); line-height: 1.35; font-weight: 600; }
+    .step h2 span { color: var(--action); font: 500 16px/1 var(--font-mono); }
+    .step p { margin-top: 14px; line-height: 1.75; }
+    .step strong { color: #fff; }
+    .step p a, .guide footer a { text-decoration: underline; }
+    .step figure { margin: 14px 0 0; width: fit-content; max-width: 100%; }
+    .step figure a { display: block; cursor: zoom-in; }
+    .step img { display: block; max-width: 100%; height: auto; border-radius: 6px; }
+    .step code { font: .95em/1.5 var(--font-mono); overflow-wrap: anywhere; }
+    .step pre { padding: 13px 18px; margin: 12px 0 0; background: var(--surface); border-left: 3px solid var(--action); }
+    .guide footer { border-top: 1px solid var(--line-strong); padding: 24px 0 40px; }
+    @media (max-width: 700px) {
+      .layout { display: block; }
+      .contents { position: static; margin-bottom: 24px; }
+      .contents ol { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 24px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="guide">
+    <header><a href="../#setup">← 行旅图册 · 本地配置</a></header>
+    <div class="intro">
+      <h1>获取高德 Web 服务 Key</h1>
+      <p>行旅图册用这个 Key 查地点、路线和天气。已有 Web 服务 Key，可以直接从<a href="#copy">复制 Key</a> 开始。</p>
+    </div>
+    <div class="layout">
+      <nav class="contents" aria-label="教程步骤">
+        <ol>
+          <li><a href="#app">创建应用</a></li>
+          <li><a href="#key">添加 Key</a></li>
+          <li><a href="#copy">复制 Key</a></li>
+          <li><a href="#verify">本地验证</a></li>
+        </ol>
+      </nav>
+      <article aria-label="申请与配置步骤">
+        <section class="step" id="app">
+          <h2><span>01</span>创建应用</h2>
+          <p>登录<a href="https://console.amap.com/dev/key/app" target="_blank" rel="noopener">高德开放平台「我的应用」</a>，点击右上角的<strong>创建新应用</strong>。如果已有合适的应用，可以直接<a href="#key">添加 Key</a>。</p>
+          <figure><img src="my-apps.webp" width="486" height="64" alt="我的应用页面右上角，红框标出「创建新应用」按钮"></figure>
+          <p>应用名称可以填「行旅图册」，应用类型选「旅游」，然后点击<strong>新建</strong>。</p>
+          <figure><a href="create-app.webp" aria-label="查看新建应用弹窗原图"><img src="create-app.webp" width="580" height="260" alt="新建应用弹窗，示例名称为行旅图册，类型为旅游，右下角是新建按钮"></a></figure>
+        </section>
+        <section class="step" id="key">
+          <h2><span>02</span>添加 Key，选择「Web服务」</h2>
+          <p>回到「我的应用」，在目标应用那一行的右侧点击<strong>添加Key</strong>。</p>
+          <figure><img src="add-key.webp" width="347" height="63" loading="lazy" alt="应用行右侧的「添加Key」按钮，位于编辑与删除之间"></figure>
+          <p>Key 名称可以填「旅行路线查询」。在<strong>服务平台</strong>选中<strong>Web服务</strong>，项目调用的路径规划和天气查询 API 都列在下方。IP 白名单为选填项。</p>
+          <p>阅读页面上的使用说明和协议，确认同意后勾选复选框，点击右下角的<strong>提交</strong>。</p>
+          <figure><a href="web-service.webp" aria-label="放大查看 Web服务选项和提交按钮"><img src="web-service.webp" width="720" height="748" loading="lazy" alt="添加 Key 表单，红框标出第二行的 Web服务 单选项，下方可见协议复选框与提交按钮"></a></figure>
+        </section>
+        <section class="step" id="copy">
+          <h2><span>03</span>复制「Key」这一列的值</h2>
+          <p>在「我的应用」里展开应用，找到<strong>绑定服务</strong>为「Web服务」的那一行。选中并复制同一行 <strong>Key</strong> 列中的完整字符串。下图已遮挡示例值。</p>
+          <figure><img src="copy-key.webp" width="510" height="102" loading="lazy" alt="列表中的 Key 列已用红框标明，右侧绑定服务显示 Web服务，真实 Key 已遮挡"></figure>
+        </section>
+        <section class="step" id="verify">
+          <h2><span>04</span>在自己的电脑上验证</h2>
+          <p>在已安装依赖的项目根目录打开终端，运行下面的命令。看到「高德 Web 服务 Key」提示后粘贴并按回车，输入时终端会隐藏字符。</p>
+          <pre><code>npm run setup</code></pre>
+          <p>出现「高德 MCP 验证成功。」后，脚本会把 Key 保存到本地 <code>.env</code> 的 <code>AMAP_MAPS_API_KEY</code>。再运行一次自检，确认高德连接显示「高德 MCP 可用。」</p>
+          <pre><code>npm run doctor</code></pre>
+        </section>
+      </article>
+    </div>
+    <footer><a href="../#setup">返回本地配置，继续渲染示例 →</a></footer>
+  </main>
+</body>
+</html>
