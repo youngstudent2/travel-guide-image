@@ -15,7 +15,8 @@ import { escapeHtml as esc } from './build-album.js'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const width = 604, height = 356, tileSize = 256
-const defaultTiles = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'
+const defaultTiles = 'https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}'
+const defaultAttribution = '底图 © Esri · OpenStreetMap contributors'
 const digest = value => createHash('sha256').update(value).digest('hex')
 const round = n => Number(n.toFixed(2))
 const stopName = p => p.shortName || p.name
@@ -144,13 +145,14 @@ function viewport(stops, roads) {
     const { x, y } = world(pair)
     return { x: x * scale - x0, y: y * scale - y0 }
   }
-  return { zoom, x0, y0, tileSpan:scale / 2 ** zoom, tiled:stops.length > 0 && scale >= tileSize * 2 ** 10, project }
+  return { zoom, scale, x0, y0, tileSpan:scale / 2 ** zoom, tiled:stops.length > 0 && scale >= tileSize * 2 ** 10, project }
 }
 
 async function tileLayer(view, opts) {
   if (!opts.fetchTiles || !view.tiled) return []
-  const { zoom, x0, y0, tileSpan } = view, n = 2 ** zoom, jobs = []
-  const dir = opts.tileUrl === defaultTiles ? 'tiles' : join('tiles', digest(opts.tileUrl).slice(0, 16))
+  const tileZoom = opts.tileUrl === defaultTiles ? Math.min(16, view.zoom) : view.zoom
+  const { x0, y0, scale } = view, n = 2 ** tileZoom, tileSpan = scale / n, jobs = []
+  const dir = join('tiles', digest(opts.tileUrl).slice(0, 16))
   for (let ty = Math.max(0, Math.floor(y0 / tileSpan)); ty < Math.min(n, Math.ceil((y0 + height) / tileSpan)); ty++) {
     for (let tx = Math.floor(x0 / tileSpan); tx < Math.ceil((x0 + width) / tileSpan); tx++) {
       jobs.push({ x: (tx % n + n) % n, y: ty, px: tx * tileSpan - x0, py: ty * tileSpan - y0 })
@@ -161,10 +163,10 @@ async function tileLayer(view, opts) {
   async function worker() {
     while (next < jobs.length) {
       const i = next++, { x, y, px, py } = jobs[i]
-      const url = opts.tileUrl.replaceAll('{z}', zoom).replaceAll('{x}', x).replaceAll('{y}', y)
+      const url = opts.tileUrl.replaceAll('{z}', tileZoom).replaceAll('{x}', x).replaceAll('{y}', y)
       try {
-        const uri = await cachedImage(url, join(opts.cacheDir, dir, String(zoom), x + '_' + y + '.png'), 'image/png')
-        if (uri) images[i] = `<image href="${uri}" x="${px}" y="${py}" width="${tileSpan}" height="${tileSpan}"/>`
+        const uri = await cachedImage(url, join(opts.cacheDir, dir, String(tileZoom), x + '_' + y))
+        if (uri) images[i] = `<image href="${uri}" x="${round(px)}" y="${round(py)}" width="${round(tileSpan + 0.6)}" height="${round(tileSpan + 0.6)}" preserveAspectRatio="none"/>`
       } catch { /* The grid remains visible under each missing tile. */ }
     }
   }
@@ -344,7 +346,7 @@ h2 { font-size:21px; line-height:1.35 }
 .key svg { width:20px; height:14px }
 .map-frame { margin-top:8px; padding:6px; background:#f3ede0; border:1px solid #d2c8b4; border-radius:8px }
 .map-frame>svg { width:100%; height:auto; display:block }
-.tiles { filter:saturate(.72) contrast(.94) brightness(1.02) }
+.tiles { filter:sepia(.16) saturate(.9) contrast(1.02); opacity:.92 }
 .real,.road-view .direct { display:none }
 .road-view .real { display:inline }
 
@@ -547,7 +549,7 @@ export async function renderGuide(input, options = {}) {
   if (!Number.isFinite(opts.scale) || opts.scale <= 0) throw new Error('scale must be a positive number')
   if (!Number.isInteger(opts.quality) || opts.quality < 0 || opts.quality > 100) throw new Error('quality must be an integer from 0 to 100')
   opts.tileUrl = opts.fetchTiles && readEnvValue('TILE_URL') || defaultTiles
-  opts.attribution = opts.fetchTiles && readEnvValue('TILE_ATTRIBUTION') || '地图数据 © OpenStreetMap contributors'
+  opts.attribution = opts.fetchTiles && readEnvValue('TILE_ATTRIBUTION') || defaultAttribution
   const days = trip.days.map(editorialCards)
   const html = await buildHtml(trip, days, opts)
   await mkdir(outputDir, { recursive:true })
