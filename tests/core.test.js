@@ -1,0 +1,283 @@
+import assert from 'node:assert/strict'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { test } from 'node:test'
+import { fileURLToPath } from 'node:url'
+import { AjvJsonSchemaValidator } from '@modelcontextprotocol/sdk/validation/ajv'
+import { amapCenter, amapNearbyUrl } from '../shared/amap.js'
+import { coordinate, meters, orderedCoords } from '../shared/geo.js'
+import { layoutMapLabels } from '../shared/map-labels.js'
+import { routeArrows } from '../shared/route-arrows.js'
+import {
+  isValidTripId, normalizeMode, normalizeTrip, slugifyTripId,
+  validateTrip, VALID_CATEGORIES, VALID_MODES,
+} from '../shared/trip-schema.js'
+import { DEFAULT_ENV_PATH, loadEnv, parseDotEnv, readEnvValue } from '../server/env.js'
+
+function readJson(path) {
+  return JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'))
+}
+
+const schema = readJson('../schemas/trip.schema.json')
+const checkSchema = new AjvJsonSchemaValidator().getValidator(schema)
+const start = { lon: 120.1316647, lat: 30.2547684 }
+const minimal = () => ({
+  id: 'lake', title: '西湖', days: [{ points: [{ name: '湖边', ...start }] }],
+})
+
+test('coordinates include the map edges and exclude non-finite or non-numeric input', () => {
+  for (const sign of [-1, 1]) {
+    assert.ok(coordinate(sign * 180, sign * 85.05112878))
+    assert.equal(coordinate(sign * 180.000001, 0), false)
+    assert.equal(coordinate(0, sign * 85.05112879), false)
+  }
+  for (const value of [NaN, Infinity, '0', null]) {
+    assert.equal(coordinate(value, 0), false)
+    assert.equal(coordinate(0, value), false)
+  }
+})
+
+test('meters gives symmetric great-circle distances, including across the date line', () => {
+  const a = { lon: 179.5, lat: 0 }, b = { lon: -179.5, lat: 0 }
+  assert.equal(meters(a, a), 0)
+  assert.ok(Math.abs(meters(a, b) - 111195) < 1)
+  assert.equal(meters(a, b), meters(b, a))
+})
+
+test('orderedCoords uses longitude first, six decimals and visiting order', () => {
+  assert.equal(orderedCoords([]), '')
+  assert.equal(orderedCoords([start, { lon: -3, lat: 0 }]), '120.131665,30.254768;-3.000000,0.000000')
+})
+
+test('Amap centers use GCJ-02 inside China and preserve overseas coordinates', () => {
+  assert.deepEqual(amapCenter(start), ['120.136419', '30.252474'])
+  assert.deepEqual(amapCenter({ lon: -74, lat: 40.7 }), ['-74.000000', '40.700000'])
+})
+
+test('Amap nearby links encode keywords without exposing a key parameter', () => {
+  const keyword = '茶馆 & 咖啡#湖畔'
+  const url = new URL(amapNearbyUrl(start, keyword))
+  assert.equal(url.origin + url.pathname, 'https://www.amap.com/ssr/embed/search')
+  assert.equal(url.searchParams.get('keyword'), keyword)
+  assert.deepEqual(['lng', 'lat'].map(k => url.searchParams.get(k)), amapCenter(start))
+  assert.equal(url.searchParams.has('key'), false)
+})
+
+test('a road crossing the preferred label position moves the entire label clear', () => {
+  const point = { x: 100, y: 90, w: 50, h: 18 }
+  const road = [[{ x: 0, y: 90 }, { x: 240, y: 90 }]]
+  const [preferred] = layoutMapLabels([point], 240, 180)
+  assert.ok(preferred.y < 90 && preferred.y + preferred.h > 90)
+  const [label] = layoutMapLabels([point], 240, 180, 5, road)
+  assert.ok(label.y + label.h <= 83 || label.y >= 97)
+  assert.ok(label.x >= 5 && label.x + label.w <= 235)
+  assert.ok(label.y >= 5 && label.y + label.h <= 175)
+})
+
+test('outward and return arrows face opposite directions on the same road', () => {
+  const a = { x: 30, y: 70 }, b = { x: 260, y: 70 }
+  const arrows = routeArrows([[a, b], [b, a]])
+  for (const leg of [0, 1]) {
+    const placed = arrows.filter(arrow => arrow.leg === leg)
+    assert.ok(placed.length > 0)
+    assert.ok(placed.every(arrow => Math.abs(arrow.angle) === leg * 180))
+  }
+})
+
+test('short connectors move arrows clear of labels and omit fully covered arrows', () => {
+  const path = [[{ x: 40, y: 55 }, { x: 80, y: 55 }]]
+  const label = { x: 60, y: 45, w: 24, h: 20 }
+  const [arrow] = routeArrows(path, { labels: [label] })
+  assert.ok(arrow && arrow.x + 10.6 * arrow.scale <= label.x)
+  assert.deepEqual(routeArrows(path, { labels: [{ ...label, x: 32, w: 56 }] }), [])
+})
+
+test('repeated points preserve direction and zero-length legs yield no arrows', () => {
+  const a = { x: 40, y: 40 }, b = { x: 40, y: 180 }
+  const expected = routeArrows([[a, b]])
+  assert.ok(expected.length && expected.every(arrow => arrow.angle === 90))
+  assert.deepEqual(routeArrows([[a, a, b, b]]), expected)
+  assert.deepEqual(routeArrows([[], [a], [a, a]]), [])
+})
+
+function tempEnv(t) {
+  const dir = mkdtempSync(join(tmpdir(), 'trip-env-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  return join(dir, '.env')
+}
+
+test('dotenv parses LF and CRLF, exports, quotes, escapes and comments', () => {
+  const lines = [
+    '', ' # ignore', ' export A = one # after value', 'EMPTY=',
+    "SINGLE='  literal \\n # text  ' # trailing",
+    String.raw`DOUBLE="line\nquote\"slash\\end # inside" # trailing`,
+    'MISSING_EQUALS', 'BAD-KEY=value', 'A=last', 'COLOR=blue # sky',
+  ]
+  for (const newline of ['\n', '\r\n']) {
+    assert.deepEqual(parseDotEnv(lines.join(newline)), {
+      A: 'last', EMPTY: '', SINGLE: '  literal \\n # text  ',
+      DOUBLE: 'line\nquote"slash\\end # inside', COLOR: 'blue',
+    })
+  }
+  assert.equal(DEFAULT_ENV_PATH, fileURLToPath(new URL('../.env', import.meta.url)))
+})
+
+test('loadEnv preserves explicit shell values and fills missing and empty entries', t => {
+  const key = 'TRIP_TEST_SHELL_' + process.pid
+  const original = process.env[key]
+  t.after(() => {
+    if (original === undefined) delete process.env[key]
+    else process.env[key] = original
+  })
+  const envPath = tempEnv(t)
+  writeFileSync(envPath, key + '=file\n')
+  process.env[key] = 'shell'
+  assert.deepEqual(loadEnv({ envPath }), { [key]: 'file' })
+  assert.equal(process.env[key], 'shell')
+  process.env[key] = ''
+  loadEnv({ envPath })
+  assert.equal(process.env[key], 'file')
+  const isolated = {}
+  loadEnv({ envPath, targetEnv: isolated })
+  assert.deepEqual(isolated, { [key]: 'file' })
+})
+
+test('readEnvValue sees fresh disk values and uses trimmed shell overrides first', t => {
+  const envPath = tempEnv(t)
+  const env = { KEY: '  ' }
+  assert.equal(readEnvValue('KEY', { envPath, env }), '')
+  assert.deepEqual(loadEnv({ envPath, targetEnv: env }), {})
+  for (const value of ['first', 'second']) {
+    writeFileSync(envPath, `KEY="  ${value}  "`)
+    assert.equal(readEnvValue('KEY', { envPath, env }), value)
+  }
+  env.KEY = '  shell  '
+  assert.equal(readEnvValue('KEY', { envPath, env }), 'shell')
+  assert.equal(readEnvValue('MISSING', { envPath, env }), '')
+  rmSync(envPath)
+  delete env.KEY
+  assert.equal(readEnvValue('KEY', { envPath, env }), '')
+})
+
+test('trip IDs are ASCII slugs and slugification always produces a bounded safe ID', () => {
+  for (const id of ['../evil', 'A', '-a', 'a/b', 'a\\b', 'a'.repeat(65), 'x\n', null]) {
+    assert.equal(isValidTripId(id), false)
+  }
+  assert.equal(slugifyTripId('  Café / WEST Lake!  '), 'cafe-west-lake')
+  assert.equal(slugifyTripId('A'.repeat(100)), 'a'.repeat(64))
+  assert.match(slugifyTripId('西湖'), /^trip-[a-z0-9]+$/)
+  assert.ok(isValidTripId('a'.repeat(64)))
+})
+
+test('minimal trips acquire stable IDs and complete defaults without changing the input', () => {
+  const raw = minimal()
+  const normalized = normalizeTrip(raw)
+  assert.deepEqual(normalized, {
+    version: 1, id: 'lake', title: '西湖', destination: '', summary: '', active: 'day-1',
+    days: [{
+      id: 'day-1', date: '', title: '', subtitle: '', mode: 'walk', morningTitle: '', morningNote: '',
+      points: [{
+        id: 'day-1-p0', name: '湖边', ...start, address: '', time: '', budget: '',
+        note: '', highlight: false, category: 'other',
+      }],
+    }],
+  })
+  assert.deepEqual(raw, minimal())
+  assert.deepEqual(normalizeTrip(normalized), normalized)
+})
+
+test('legacy mode, generated IDs and active-day fallback work across days', () => {
+  const raw = minimal()
+  raw.days[0].id = 'arrival'
+  raw.days[0].mode = 'road'
+  raw.days.push({ points: [{ id: 'pier', name: '码头', ...start }] })
+  raw.active = 'day-2'
+  assert.equal(checkSchema(raw).valid, true)
+  const trip = normalizeTrip(raw)
+  assert.equal(normalizeMode('road'), 'walk')
+  assert.equal(trip.days[0].mode, 'walk')
+  assert.equal(trip.days[0].points[0].id, 'arrival-p0')
+  assert.equal(trip.days[1].points[0].id, 'pier')
+  assert.equal(trip.active, 'day-2')
+  raw.active = 'missing'
+  assert.equal(normalizeTrip(raw).active, 'arrival')
+})
+
+test('JSON Schema and runtime agree on required fields, bounds, types and enums', () => {
+  function check(raw, valid) {
+    assert.equal(checkSchema(raw).valid, valid)
+    assert.equal(validateTrip(raw).ok, valid)
+  }
+  const raw = minimal()
+  const day = raw.days[0], point = day.points[0]
+  for (const [object, values] of [
+    [raw, { version: 1.5, id: '../evil', title: '', destination: 'x'.repeat(81), summary: 'x'.repeat(401), active: null }],
+    [day, { id: 1, date: '2026-1-31', title: 'x'.repeat(121), subtitle: 'x'.repeat(201), mode: 'bike',
+      morningTitle: 'x'.repeat(81), morningNote: 'x'.repeat(401) }],
+    [point, { id: false, name: '', address: 'x'.repeat(401), lon: 181, lat: 85.05112879, time: 'x'.repeat(41),
+      budget: 'x'.repeat(81), note: 'x'.repeat(501), highlight: 1, category: 'restaurant' }],
+  ]) {
+    for (const [key, value] of Object.entries(values)) {
+      const previous = object[key]
+      object[key] = value
+      check(raw, false)
+      if (previous === undefined) delete object[key]
+      else object[key] = previous
+    }
+  }
+  for (const invalid of [null, [], {}, { ...raw, id: undefined }, { ...raw, days: [] },
+    { ...raw, days: [{}] }, { ...raw, days: [{ points: [{ name: '湖' }] }] }]) check(invalid, false)
+  for (const mode of VALID_MODES) {
+    day.mode = mode
+    check(raw, true)
+    assert.equal(normalizeTrip(raw).days[0].mode, mode)
+  }
+  for (const category of VALID_CATEGORIES) {
+    point.category = category
+    check(raw, true)
+  }
+  day.date = '2026-11-28'
+  raw.title = '🌳'.repeat(120)
+  point.lon = -180
+  point.lat = -85.05112878
+  check(raw, true)
+  check({ ...raw, title: raw.title + '🌳' }, false)
+  day.points = Array(80).fill(point)
+  check(raw, true)
+  day.points.push(point)
+  check(raw, false)
+  day.points = []
+  raw.days = Array(30).fill(day)
+  check(raw, true)
+  raw.days.push(day)
+  check(raw, false)
+})
+
+test('validation reports all offending paths and normalization throws the same failures', () => {
+  const raw = minimal()
+  Object.assign(raw.days[0].points[0], { lon: '120', lat: NaN })
+  raw.id = '../evil'
+  const result = validateTrip(raw)
+  assert.equal(result.ok, false)
+  for (const path of ['trip.id', 'trip.days[0].points[0].lon', 'trip.days[0].points[0].lat']) {
+    assert.ok(result.errors.some(message => message.startsWith(path + ':')), path)
+  }
+  assert.throws(() => normalizeTrip(raw), { message: result.errors.join('\n') })
+})
+
+test('West Lake demo validates and selects the bundled walking route in stop order', () => {
+  const demo = readJson('../trips/hangzhou-westlake/trip.json')
+  const sample = readJson('../src/sample-route.json')
+  assert.equal(checkSchema(demo).valid, true)
+  assert.deepEqual(validateTrip(demo), { ok: true, trip: demo })
+  assert.equal(demo.id, 'hangzhou-westlake')
+  assert.equal(demo.days.length, 1)
+  const [day] = demo.days
+  assert.equal(day.mode, 'walk')
+  assert.deepEqual(day.points.map(({ lon, lat }) => [lon, lat]), [
+    [120.1316647, 30.2547684], [120.1298095, 30.2547029],
+    [120.1286767, 30.2521659], [120.1375385, 30.2349207],
+  ])
+  assert.equal(orderedCoords(day.points), sample.coords)
+})

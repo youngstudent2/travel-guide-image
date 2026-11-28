@@ -1,0 +1,69 @@
+{
+  "version": 1,
+  "id": "hangzhou-westlake",
+  "title": "杭州西湖一日漫步",
+  "destination": "杭州 · 西湖",
+  "summary": "从北山街出发，在岳王庙读一段南宋往事，再从曲院风荷上苏堤，沿桥看湖。",
+  "active": "day-1",
+  "days": [
+    {
+      "id": "day-1",
+      "date": "",
+      "title": "从北山街走上苏堤",
+      "subtitle": "上午逛庙看荷池，午后把时间留给湖上的桥",
+      "mode": "walk",
+      "morningTitle": "北山街集合",
+      "morningNote": "在饭店临街入口会合，带好水和轻便雨具。岳王庙的参观时间可以伸缩，走上苏堤前再一起休息。",
+      "points": [
+        {
+          "id": "day-1-p0",
+          "name": "杭州香格里拉饭店",
+          "address": "北山街 · 饭店临街入口",
+          "lon": 120.1316647,
+          "lat": 30.2547684,
+          "time": "09:00",
+          "budget": "集合免费",
+          "note": "在入口清点随身物品，沿北山街向西步行至岳王庙。",
+          "highlight": false,
+          "category": "hotel"
+        },
+        {
+          "id": "day-1-p1",
+          "name": "岳王庙",
+          "address": "北山街 80 号",
+          "lon": 120.1298095,
+          "lat": 30.2547029,
+          "time": "09:15",
+          "budget": "门票按现场公示",
+          "note": "留出约一小时看忠烈祠和碑刻。同行的人可以约在入口集合，再一起去湖边。",
+          "highlight": true,
+          "category": "sight"
+        },
+        {
+          "id": "day-1-p2",
+          "name": "曲院风荷",
+          "address": "西湖风景区 · 曲院风荷",
+          "lon": 120.1286767,
+          "lat": 30.2521659,
+          "time": "10:30",
+          "budget": "餐饮自理",
+          "note": "沿荷池的小桥找一处临水视角，夏天可以看荷花。午间在附近休息、补水后再上堤。",
+          "highlight": true,
+          "category": "sight"
+        },
+        {
+          "id": "day-1-p3",
+          "name": "苏堤",
+          "address": "西湖风景区 · 苏堤步道",
+          "lon": 120.1375385,
+          "lat": 30.2349207,
+          "time": "13:30",
+          "budget": "步行免费",
+          "note": "沿堤向南，桥顶适合看两侧湖面。最后一站设在堤上，可以就近休息，也可以继续走向南山路。",
+          "highlight": true,
+          "category": "sight"
+        }
+      ]
+    }
+  ]
+}

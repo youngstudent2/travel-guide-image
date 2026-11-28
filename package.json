@@ -1,0 +1,35 @@
+{
+  "name": "travel-guide-workflow",
+  "version": "1.0.0",
+  "description": "Plan and map travel itineraries with AI · 用 AI 编排行程与旅行地图",
+  "type": "module",
+  "license": "MIT",
+  "engines": { "node": "^20.19.0 || >=22.12.0" },
+  "keywords": ["travel", "itinerary", "amap", "mcp", "ai-workflow", "leaflet", "codex", "claude-code"],
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "start": "node server/start.js",
+    "open": "node scripts/open.js",
+    "mcp": "node server/mcp.js",
+    "setup": "node scripts/setup.js",
+    "doctor": "node scripts/doctor.js",
+    "album": "node scripts/build-album.js",
+    "test": "node --test tests/*.test.js",
+    "test:e2e": "playwright test"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "gcoord": "^1.0.8",
+    "leaflet": "^1.9.4",
+    "lucide-react": "^1.76.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.1",
+    "@vitejs/plugin-react": "^6.3.0",
+    "vite": "^8.3.8"
+  }
+}
