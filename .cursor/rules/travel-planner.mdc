@@ -1,0 +1,12 @@
+---
+description: "在本仓库规划、核验和修改旅行攻略，生成互动地图与分日图册"
+alwaysApply: true
+---
+
+规划或更新旅行攻略时，遵循仓库根目录的 `WORKFLOW.md`，使用 `travel-guide-workflow` MCP。
+
+- 已知信息足够就开始。优先确认影响路线的日期、住宿、同行者、交通、饮食、预算及步行上限。
+- 每个正式站点用 `search_places` 匹配城市、地址和 WGS84 坐标。用 `nearby_shops` 从酒店或景区找餐饮。严禁猜坐标、地址或评分。`rating: null` 标“暂无评分”。
+- 用 `get_weather` 核对日期覆盖，再安排雨天和高温备选。按片区分天，以 `plan_route` 的逐段距离、耗时调整顺序。过长步行段重排、改交通或拆天。
+- 用 `list_trips` 查 ID，修改前用 `get_trip` 读取整份行程。按 `schemas/trip.schema.json` 填写日程与站点，再用 `save_trip` 保存完整对象到 `trips/<id>/trip.json`。新 ID 用小写 ASCII slug，点位统一用 WGS84。
+- 换站或调序后重查受影响路段。在仓库根目录运行 `npm run album -- trips/<id>/trip.json`，交付分日摘要、保存结果的 `previewUrl` 和生成的 `output/<id>/index.html`。个人 Key 仅在本机配置。
