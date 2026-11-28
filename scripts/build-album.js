@@ -42,11 +42,6 @@ const pinText = index => index === 0 ? '起' : String(index)
 const stepText = index => index === 0 ? '起点' : `站 ${index}`
 const round = number => Number(number.toFixed(2))
 
-function dashAttribute(style, mode) {
-  const dash = mode === 'line' ? style.lineDashArray : style.dashArray
-  return dash ? ` stroke-dasharray="${dash}"` : ''
-}
-
 function overlaps(a, b) {
   return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y
 }
@@ -60,7 +55,7 @@ function placeLegPills(legs, styles, labels, width, height) {
     const length = Math.hypot(dx, dy)
     if (style.kind === 'walk' || length < 70) return
 
-    // Offset perpendicular to the leg so the pill leaves its arrow and dashes visible.
+    // Offset perpendicular to the leg so the pill leaves the route visible.
     const nx = dy / length, ny = -dx / length
     const offset = (Math.abs(nx) * w + Math.abs(ny) * h) / 2 + 5
     const candidates = []
@@ -78,7 +73,7 @@ function placeLegPills(legs, styles, labels, width, height) {
   return pills
 }
 
-function drawRoute(points, mode, width, height) {
+function drawRoute(points, width, height) {
   const stops = project(points, width, height)
   const legs = stops.slice(1).map((end, index) => [stops[index], end])
   const legStyles = legTransports(points)
@@ -104,19 +99,9 @@ function drawRoute(points, mode, width, height) {
   })
   const pills = placeLegPills(legs, legStyles, visible, width, height)
   const arrows = routeArrows(legs, { labels: [...visible, ...pills], stops, width, height })
-  const marked = new Set(arrows.map(a => a.leg))
-  // Even a sub-pin-length connector has a direction. Scale a midpoint
-  // glyph to the remaining segment if the shared placement found no room.
-  legs.forEach(([a, b], index) => {
-    const dx = b.x - a.x, dy = b.y - a.y
-    if (!marked.has(index) && (dx || dy)) {
-      arrows.push({ leg: index, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2,
-        angle: Math.atan2(dy, dx) * 180 / Math.PI, scale: Math.min(0.65, Math.hypot(dx, dy) / 20) })
-    }
-  })
   return `<g fill="none" stroke-linejoin="round" stroke-linecap="round">
     <path d="${stops.map((p, i) => `${i ? 'L' : 'M'}${round(p.x)} ${round(p.y)}`).join(' ')}" stroke="#fcfaf4" stroke-width="8"/>
-    ${legs.map(([a, b], i) => `<polyline points="${round(a.x)},${round(a.y)} ${round(b.x)},${round(b.y)}" stroke="${legStyles[i].color}" stroke-width="${legStyles[i].weight}"${dashAttribute(legStyles[i], mode)}/>`).join('')}</g>
+    ${legs.map(([a, b], i) => `<polyline points="${round(a.x)},${round(a.y)} ${round(b.x)},${round(b.y)}" stroke="${legStyles[i].color}" stroke-width="${legStyles[i].weight}"/>`).join('')}</g>
     <g stroke="#fcfaf4" stroke-width="1">${arrows.map(a =>
       `<path d="${arrowGlyph}" fill="${legStyles[a.leg].arrowColor}" transform="translate(${round(a.x)} ${round(a.y)}) rotate(${round(a.angle)}) scale(${round(a.scale)})"/>`).join('')}</g>
     ${pills.map(({ x, y, w, h, style }) => `<g class="leg-pill" transform="translate(${round(x)} ${round(y)})">
@@ -136,7 +121,7 @@ export function renderDayRouteSvg(day, { width = 640, height = 340 } = {}) {
   return `<svg class="route-map" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="当日行程路线示意图" text-anchor="middle" fill="#182721">
     <rect width="100%" height="100%" fill="#efece1"/><path d="${grid.join(' ')}" fill="none" stroke="#d6cbb6" stroke-opacity=".65"/>
     <g transform="translate(${width - 23} 23)" fill="#546350"><text y="-3" font-size="11">N</text><path d="M0 0l-5 16 5-4 5 4z"/></g>
-    ${day.points.length ? drawRoute(day.points, day.mode, width, height) : `<text x="50%" y="50%" fill="#596b61">当日尚未安排站点</text>`}
+    ${day.points.length ? drawRoute(day.points, width, height) : `<text x="50%" y="50%" fill="#596b61">当日尚未安排站点</text>`}
   </svg>`
 }
 
@@ -182,7 +167,7 @@ function renderDay(day, index) {
       <figure><figcaption><h3>路线图</h3><span>站间直线示意</span></figcaption>
         ${renderDayRouteSvg(day, { width: 420, height: 280 })}
         ${legStyles.length ? `<ul class="map-legend" aria-label="交通方式图例">${styles.map(style =>
-          `<li><svg width="42" height="12" viewBox="0 0 42 12" aria-hidden="true"><path d="M3 6h36" fill="none" stroke="${style.color}" stroke-width="${style.weight}" stroke-linecap="round"${dashAttribute(style, day.mode)}/></svg>${style.label}</li>`).join('')}</ul>` : ''}
+          `<li><svg width="42" height="12" viewBox="0 0 42 12" aria-hidden="true"><path d="M3 6h36" fill="none" stroke="${style.color}" stroke-width="${style.weight}" stroke-linecap="round"/></svg>${style.label}</li>`).join('')}</ul>` : ''}
         ${day.points.length ? `<ol class="crumbs" aria-label="经停顺序">${day.points.map((p, i) =>
           `<li><b>${stepText(i)}</b> ${escapeHtml(p.name)}</li>`).join('')}</ol>` : ''}
       </figure>

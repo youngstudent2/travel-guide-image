@@ -1,5 +1,7 @@
 // Single source of truth for leg transport semantics across the live map,
-// sidebar timeline, 3400px PNG posters, and offline HTML albums.
+// sidebar timeline, 3400px PNG posters, offline albums, and daily long images.
+// All route strokes are solid continuous lines (no dashed lines) differentiated
+// cleanly by color, terminal arrowhead tint, and concise on-line pills.
 
 export const TRANSPORT_KINDS = Object.freeze(['walk', 'taxi', 'transit'])
 
@@ -15,9 +17,9 @@ export const TRANSPORT_STYLES = Object.freeze({
     pillText: '#0d4f3c',
     dashArray: null,
     canvasDash: [],
-    lineDashArray: '8 6',
-    lineCanvasDash: [8, 6],
-    weight: 4.8,
+    lineDashArray: null,
+    lineCanvasDash: [],
+    weight: 4.2,
   }),
   taxi: Object.freeze({
     kind: 'taxi',
@@ -28,11 +30,11 @@ export const TRANSPORT_STYLES = Object.freeze({
     pillBg: '#fbefe7',
     pillBorder: '#e5bfa6',
     pillText: '#8f3a11',
-    dashArray: '11 7',
-    canvasDash: [11, 7],
-    lineDashArray: '10 6',
-    lineCanvasDash: [10, 6],
-    weight: 4.8,
+    dashArray: null,
+    canvasDash: [],
+    lineDashArray: null,
+    lineCanvasDash: [],
+    weight: 4.2,
   }),
   transit: Object.freeze({
     kind: 'transit',
@@ -43,11 +45,11 @@ export const TRANSPORT_STYLES = Object.freeze({
     pillBg: '#eaf1f9',
     pillBorder: '#b8cee6',
     pillText: '#1a426b',
-    dashArray: '10 5 2 5',
-    canvasDash: [10, 5, 2, 5],
-    lineDashArray: '3 6',
-    lineCanvasDash: [3, 6],
-    weight: 4.8,
+    dashArray: null,
+    canvasDash: [],
+    lineDashArray: null,
+    lineCanvasDash: [],
+    weight: 4.2,
   }),
 })
 

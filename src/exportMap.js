@@ -156,9 +156,7 @@ function drawViewport(ctx, map, { size, bounds, tiles, filter }, day, route) {
     const style = legStyles[i]
     ctx.strokeStyle = style.color
     ctx.lineWidth = style.weight
-    ctx.setLineDash(day.mode === 'line' ? style.lineCanvasDash : style.canvasDash)
     ctx.stroke()
-    ctx.setLineDash([])
   }
 
   ctx.font = `600 12px ${SANS_FONT}`
@@ -281,7 +279,6 @@ function drawLegend(ctx, day, x, y, width) {
     ctx.strokeStyle = style.color
     ctx.lineWidth = 3
     ctx.lineCap = 'round'
-    ctx.setLineDash(day.mode === 'line' ? style.lineCanvasDash : style.canvasDash)
     ctx.beginPath()
     ctx.moveTo(1.5, 0)
     ctx.lineTo(29, 0)

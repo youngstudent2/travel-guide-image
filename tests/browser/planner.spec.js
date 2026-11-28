@@ -1,5 +1,6 @@
 import { test as base, expect } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
+import { TRANSPORT_STYLES } from '../../shared/transport.js'
 
 const weekend = {
   id: 'weekend', title: '湖畔周末', active: 'day-1',
@@ -77,6 +78,38 @@ async function expectDay(page, day) {
 
 const editingOrTransit = /驾车|公交|编辑|添加|新增|新建|删除|管理：/
 
+// These fixture days use each transport once, so its color identifies the leg
+// even when selecting a stop changes the Leaflet drawing order.
+async function expectRoute(page, kinds) {
+  await expect(page.locator('.route-leg')).toHaveCount(kinds.length)
+  await expect(page.locator('.pin.arrow')).toHaveCount(kinds.length)
+  for (const kind of kinds) {
+    const { color, arrowColor } = TRANSPORT_STYLES[kind]
+    const leg = page.locator(`.route-leg[stroke="${color}"]`)
+    const swatch = page.locator(`.map-legend [data-transport="${kind}"] path`)
+    await expect(swatch).toHaveAttribute('stroke', color)
+    for (const stroke of [leg, swatch]) {
+      await expect(stroke).not.toHaveAttribute('stroke-dasharray')
+      await expect(stroke).toHaveCSS('stroke-dasharray', 'none')
+    }
+    const connector = page.locator(`.timeline-connector[data-transport="${kind}"]`)
+    await expect(connector).toHaveCSS('border-left-style', 'solid')
+    await expect(connector).toHaveCSS('border-left-color', await leg.evaluate(path => getComputedStyle(path).stroke))
+
+    const arrow = page.locator(`.pin.arrow svg:has(path[fill="${arrowColor}"])`)
+    await expect(arrow).toHaveCount(1)
+    const box = await arrow.boundingBox()
+    const [start, end] = await leg.evaluate(path =>
+      [0, path.getTotalLength()].map(length => {
+        const { x, y } = path.getPointAtLength(length).matrixTransform(path.getScreenCTM())
+        return { x, y }
+      }))
+    const distanceTo = point => Math.hypot(point.x - box.x - box.width / 2, point.y - box.y - box.height / 2)
+    expect(distanceTo(end)).toBeGreaterThan(0)
+    expect(distanceTo(end)).toBeLessThan(distanceTo(start))
+  }
+}
+
 test('desktop reads trips, switches map modes and refreshes the saved itinerary', async ({ page, trips }) => {
   const [first, second] = trips
   const days = page.getByRole('navigation', { name: '行程天数' })
@@ -90,7 +123,6 @@ test('desktop reads trips, switches map modes and refreshes the saved itinerary'
   const walk = page.locator('.route-leg[stroke="#10664e"]')
   const taxi = page.locator('.route-leg[stroke="#c05621"]')
   await expect(legend.locator('span')).toHaveText(['步行', '打车 / 驾车'])
-  await expect(legend.locator('[data-transport="taxi"] path')).toHaveAttribute('stroke', '#c05621')
   await expect(summary).toContainText('步行 1 段 · 打车 1 段')
   await expect(summary).toContainText('路线总长 3.2 公里')
   await expect(summary).not.toContainText(/步行全程|分钟/)
@@ -99,13 +131,9 @@ test('desktop reads trips, switches map modes and refreshes the saved itinerary'
   await expect(page.locator('.pin.stop')).toHaveText(['1', '2'])
   await expect(page.locator('.point-badge:not(.hotel)')).toHaveText(['1', '2'])
   await expect(page.locator('.map-leg-pill [data-transport="taxi"]')).toHaveText('打车')
-  await expect(page.locator('.pin.arrow path[fill="#9c4215"]').first()).toBeVisible()
-  await expect(page.locator('.pin.arrow path[fill="#0b5842"]').first()).toBeVisible()
-  await expect(walk).not.toHaveAttribute('stroke-dasharray')
-  await expect(taxi).toHaveAttribute('stroke-dasharray', '11 7')
+  await expectRoute(page, ['walk', 'taxi'])
   const taxiRow = page.locator('.timeline li').nth(2)
   await expect(taxiRow.locator('.transport-badge[data-transport="taxi"]')).toHaveCSS('background-color', 'rgb(251, 239, 231)')
-  await expect(page.locator('.timeline li').nth(1).locator('.timeline-connector[data-transport="taxi"]')).toHaveCSS('border-left-style', 'dashed')
   await expect(taxiRow.locator('.leg-detail')).toHaveText('地图轨迹参考 1.6 公里')
   await expect(page.locator('.leg-detail').first()).toHaveText('步行参考 1.6 公里 · 约 20 分钟')
   // Hover and click the actual screen geometry, including the transparent hit target.
@@ -126,22 +154,19 @@ test('desktop reads trips, switches map modes and refreshes the saved itinerary'
   await expect(taxi).toHaveAttribute('stroke-width', '7')
   await button(page, '湖边码头').click()
   await expect(walk).toHaveClass(/selected/)
-  await expect(taxi).toHaveAttribute('stroke-width', '4.8')
+  await expect(taxi).toHaveAttribute('stroke-width', String(TRANSPORT_STYLES.taxi.weight))
   await button(page, '显示全程').click()
   await button(page, '直线箭头').click()
   await expect(button(page, '直线箭头')).toHaveAttribute('aria-pressed', 'true')
   await expect(summary).toContainText('直线总长')
   await expect(summary).not.toContainText(/分钟|OSRM/)
-  await expect(walk).toHaveAttribute('stroke-dasharray', '8 6')
-  await expect(taxi).toHaveAttribute('stroke-dasharray', '10 6')
-  await expect(page.locator('.pin.arrow path[fill="#9c4215"]').first()).toBeVisible()
+  await expectRoute(page, ['walk', 'taxi'])
   await expectDay(page, first.days[0])
 
   await button(page, '步行路线').click()
   await expect(button(page, '步行路线')).toHaveAttribute('aria-pressed', 'true')
   await expect(summary).toContainText('路线总长 3.2 公里')
-  await expect(walk).not.toHaveAttribute('stroke-dasharray')
-  await expect(taxi).toHaveAttribute('stroke-dasharray', '11 7')
+  await expectRoute(page, ['walk', 'taxi'])
 
   await button(page, '第 2 天').click()
   await expect(button(page, '第 2 天')).toHaveAttribute('aria-pressed', 'true')
@@ -175,11 +200,11 @@ test('transit keeps its palette and recommendation after refresh and on the retu
   const legend = page.locator('.map-legend')
   await expect(legend.locator('span')).toHaveText(['步行', '打车 / 驾车', '公交 / 轨道'])
   const path = page.locator('.route-leg[stroke="#24568a"]')
-  await expect(path).toHaveAttribute('stroke-dasharray', '10 5 2 5')
-  await expect(page.locator('.timeline-connector[data-transport="transit"]')).toHaveCSS('border-left-style', 'dotted')
+  await expectRoute(page, ['walk', 'taxi', 'transit'])
   await expect(page.locator('.timeline li').last().locator('.leg-detail')).toHaveText('地图轨迹参考 1.6 公里')
   await button(page, '直线箭头').click()
-  await expect(path).toHaveAttribute('stroke-dasharray', '3 6')
+  await expect(page.locator('.route-summary')).toContainText('直线总长')
+  await expectRoute(page, ['walk', 'taxi', 'transit'])
   await expect(page.locator('.map-leg-pill [data-transport="transit"]')).toHaveText('公交')
   await page.locator('.timeline li').last().locator('.point-badge').click()
   await expect(page.locator('.pin.selected')).toHaveText('3')
@@ -211,11 +236,24 @@ test.describe('mobile', () => {
 test('both PNG downloads are 3400px wide and contain the rendered basemap', async ({ page, trips }) => {
   await expectDay(page, trips[0].days[0])
   await expect(page.locator('.leaflet-tile-loaded').first()).toBeVisible()
-  // Canvas text is rasterized in the download. Record its text and ink at paint time.
+  // Capture the route and legend paint operations before the PNG flattens them.
   await page.evaluate(() => {
     window.posterText = []
-    const paint = CanvasRenderingContext2D.prototype.fillText
-    CanvasRenderingContext2D.prototype.fillText = function (text, ...args) {
+    window.posterStrokes = []
+    window.posterGlyphs = []
+    const prototype = CanvasRenderingContext2D.prototype
+    const stroke = prototype.stroke
+    prototype.stroke = function (...args) {
+      window.posterStrokes.push({ color: this.strokeStyle, dash: this.getLineDash() })
+      return stroke.apply(this, args)
+    }
+    const fill = prototype.fill
+    prototype.fill = function (...args) {
+      if (args[0] instanceof Path2D) window.posterGlyphs.push(this.fillStyle)
+      return fill.apply(this, args)
+    }
+    const paint = prototype.fillText
+    prototype.fillText = function (text, ...args) {
       window.posterText.push({ text, color: this.fillStyle })
       return paint.call(this, text, ...args)
     }
@@ -224,7 +262,15 @@ test('both PNG downloads are 3400px wide and contain the rendered basemap', asyn
     const [download] = await Promise.all([page.waitForEvent('download'), button(page, label).click()])
     expect(await download.failure()).toBeNull()
     expect(download.suggestedFilename()).toContain(suffix)
-    const painted = await page.evaluate(() => window.posterText.splice(0))
+    const { painted, strokes, glyphs } = await page.evaluate(() => ({
+      painted: window.posterText.splice(0), strokes: window.posterStrokes.splice(0), glyphs: window.posterGlyphs.splice(0),
+    }))
+    const styles = [TRANSPORT_STYLES.walk, TRANSPORT_STYLES.taxi]
+    expect(glyphs).toEqual(styles.map(style => style.arrowColor))
+    for (const { color } of styles) {
+      // One route stroke and one matching legend swatch for each fixture leg.
+      expect(strokes.filter(stroke => stroke.color === color)).toEqual([{ color, dash: [] }, { color, dash: [] }])
+    }
     const labels = painted.map(entry => entry.text)
     expect(labels).toEqual(expect.arrayContaining(['步行', '打车 / 驾车', '打车']))
     if (label === '保存当日攻略长图') {

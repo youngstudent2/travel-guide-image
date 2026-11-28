@@ -9,12 +9,12 @@ import { walkRoute } from '../server/services.js'
 import { coordinate, orderedCoords } from '../shared/geo.js'
 import { layoutMapLabels } from '../shared/map-labels.js'
 import { arrowGlyph, routeArrows } from '../shared/route-arrows.js'
-import { legTransports, usedTransportStyles } from '../shared/transport.js'
+import { legTransports, TRANSPORT_KINDS, TRANSPORT_STYLES, transportStyle } from '../shared/transport.js'
 import { normalizeTrip } from '../shared/trip-schema.js'
 import { escapeHtml as esc } from './build-album.js'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
-const width = 646, height = 380, tileSize = 256
+const width = 604, height = 356, tileSize = 256
 const defaultTiles = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'
 const digest = value => createHash('sha256').update(value).digest('hex')
 const round = n => Number(n.toFixed(2))
@@ -32,7 +32,7 @@ function periodLabel(points, sharedStart) {
   return [period, stopName(landmark)].filter(Boolean).join(' · ')
 }
 
-function editorialCards(day, tripTitle) {
+function editorialCards(day) {
   if (day.cards.length) return day.cards
   const points = day.points, legs = legTransports(points)
   const count = points.length <= 6 ? 1 : Math.min(3, Math.ceil(points.length / 5))
@@ -55,9 +55,7 @@ function editorialCards(day, tripTitle) {
     }
     const section = points.slice(start, end + 1)
     const period = count === 1 ? '全日行程' : periodLabel(section, i > 0)
-    cards.push({ points: section, period, mode: day.mode, title: i === 0 ? day.title || tripTitle : '',
-      intro: i === 0 ? day.subtitle : '', morning: i === 0 ? [day.morningTitle, day.morningNote].filter(Boolean).join('　') : '',
-      sharedStart: i > 0, photos: [], notes: [] })
+    cards.push({ points: section, period, mode: day.mode, sharedStart: i > 0, photos: [], notes: [] })
     start = end
   }
   return cards
@@ -134,27 +132,28 @@ function viewport(stops, roads) {
   for (const p of stops) include([p.lon, p.lat])
   for (const path of roads) for (const pair of path) include(pair)
   if (!stops.length) include([0, 0])
-  const maxScale = Math.min((width - 108) / (right - left), (height - 92) / (bottom - top))
-  let zoom = Math.max(10, Math.min(17, Math.floor(Math.log2(maxScale / tileSize))))
+  const maxScale = Math.min((width - 64) / (right - left), (height - 52) / (bottom - top))
+  let zoom = Math.max(10, Math.min(17, Math.round(Math.log2(maxScale / tileSize))))
   if (stops.length <= 1) zoom = 15
   else if (maxScale === Infinity) zoom = 16
   // A region larger than a z10 viewport needs a schematic overview to keep every stop on paper.
-  const scale = Math.min(tileSize * 2 ** zoom, maxScale)
+  // Fit continuously between native tile zooms so short legs use the full plate.
+  const scale = Number.isFinite(maxScale) ? Math.min(tileSize * 2 ** 17, maxScale) : tileSize * 2 ** zoom
   const x0 = (left + right) * scale / 2 - width / 2, y0 = (top + bottom) * scale / 2 - height / 2
   function project(pair) {
     const { x, y } = world(pair)
     return { x: x * scale - x0, y: y * scale - y0 }
   }
-  return { zoom, x0, y0, tiled: stops.length > 0 && scale === tileSize * 2 ** zoom, project }
+  return { zoom, x0, y0, tileSpan:scale / 2 ** zoom, tiled:stops.length > 0 && scale >= tileSize * 2 ** 10, project }
 }
 
 async function tileLayer(view, opts) {
   if (!opts.fetchTiles || !view.tiled) return []
-  const { zoom, x0, y0 } = view, n = 2 ** zoom, jobs = []
+  const { zoom, x0, y0, tileSpan } = view, n = 2 ** zoom, jobs = []
   const dir = opts.tileUrl === defaultTiles ? 'tiles' : join('tiles', digest(opts.tileUrl).slice(0, 16))
-  for (let ty = Math.max(0, Math.floor(y0 / 256)); ty < Math.min(n, Math.ceil((y0 + height) / 256)); ty++) {
-    for (let tx = Math.floor(x0 / 256); tx < Math.ceil((x0 + width) / 256); tx++) {
-      jobs.push({ x: (tx % n + n) % n, y: ty, px: tx * 256 - x0, py: ty * 256 - y0 })
+  for (let ty = Math.max(0, Math.floor(y0 / tileSpan)); ty < Math.min(n, Math.ceil((y0 + height) / tileSpan)); ty++) {
+    for (let tx = Math.floor(x0 / tileSpan); tx < Math.ceil((x0 + width) / tileSpan); tx++) {
+      jobs.push({ x: (tx % n + n) % n, y: ty, px: tx * tileSpan - x0, py: ty * tileSpan - y0 })
     }
   }
   const images = new Array(jobs.length)
@@ -165,7 +164,7 @@ async function tileLayer(view, opts) {
       const url = opts.tileUrl.replaceAll('{z}', zoom).replaceAll('{x}', x).replaceAll('{y}', y)
       try {
         const uri = await cachedImage(url, join(opts.cacheDir, dir, String(zoom), x + '_' + y + '.png'), 'image/png')
-        if (uri) images[i] = `<image href="${uri}" x="${round(px)}" y="${round(py)}" width="256" height="256"/>`
+        if (uri) images[i] = `<image href="${uri}" x="${px}" y="${py}" width="${tileSpan}" height="${tileSpan}"/>`
       } catch { /* The grid remains visible under each missing tile. */ }
     }
   }
@@ -207,154 +206,218 @@ function stopLabels(points, stops, paths) {
   return labels
 }
 
-function legPills(paths, styles, occupied) {
+function legPills(stops, styles, occupied) {
   const pills = []
-  paths.forEach((path, i) => {
-    const style = styles[i]
+  styles.forEach((style, i) => {
     if (style.kind === 'walk') return
-    const lengths = path.slice(1).map((p, j) => Math.hypot(p.x - path[j].x, p.y - path[j].y))
-    const total = lengths.reduce((a, b) => a + b, 0)
-    if (total < 70) return
-    for (const fraction of [.5, .4, .6, .3, .7]) {
-      let d = total * fraction, k = 0
-      while (k < lengths.length - 1 && d >= lengths[k]) d -= lengths[k++]
-      const a = path[k], b = path[k + 1], t = d / lengths[k]
-      for (const dy of [-22, 5]) {
-        const box = { x: a.x + (b.x - a.x) * t - 16, y: a.y + (b.y - a.y) * t + dy, w: 32, h: 17, style }
-        if (box.x < 2 || box.y < 2 || box.x + box.w > width - 2 || box.y + box.h > height - 2) continue
-        if ([...occupied, ...pills].some(r => overlaps(box, r))) continue
-        pills.push(box)
-        return
-      }
+    const a = stops[i], b = stops[i + 1]
+    if (Math.hypot(b.x - a.x, b.y - a.y) < 78) return
+    for (const dy of [-8.5, -22, 5]) {
+      const box = { x:(a.x + b.x) / 2 - 16, y:(a.y + b.y) / 2 + dy, w:32, h:17, style }
+      if (box.x < 2 || box.y < 2 || box.x + box.w > width - 2 || box.y + box.h > height - 2) continue
+      if (occupied.some(r => overlaps(box, r)) || pills.some(r => overlaps(box, r))) continue
+      pills.push(box)
+      break
     }
   })
   return pills
 }
 
 function routeLayer(mode, paths, styles, stops, boxes, routed) {
-  const pills = legPills(paths, styles, [...boxes, ...stops.map(p => ({ x: p.x - 9, y: p.y - 9, w: 18, h: 18 }))])
-  const arrows = routeArrows(paths, { labels: [...boxes, ...pills], stops, width, height })
+  const arrows = routeArrows(paths, { labels: boxes, stops, width, height })
+  const pills = legPills(stops, styles, [...boxes,
+    ...stops.map(p => ({ x:p.x - 10, y:p.y - 10, w:20, h:20 })),
+    ...arrows.map(p => ({ x:p.x - 11, y:p.y - 11, w:22, h:22 }))])
   const lines = paths.map((path, i) => {
     const style = styles[i], real = mode === 'real' && routed[i]
-    const dash = mode === 'real' ? style.dashArray : style.lineDashArray
     const pts = path.map(p => round(p.x) + ',' + round(p.y)).join(' ')
-    return `<g data-geometry="${real ? 'osrm' : 'line'}"><polyline points="${pts}" stroke="rgba(255,253,248,0.92)" stroke-width="6.8"/><polyline points="${pts}" stroke="${style.color}" stroke-width="3.6"${dash ? ` stroke-dasharray="${dash}"` : ''}/></g>`
+    return `<g data-geometry="${real ? 'osrm' : 'line'}"><polyline points="${pts}" stroke="rgba(255,253,248,0.92)" stroke-width="6.8"/><polyline points="${pts}" stroke="${style.color}" stroke-width="3.6"/></g>`
   })
   return `<g class="${mode}"><g fill="none" stroke-linecap="round" stroke-linejoin="round">${lines.join('')}</g>
     ${arrows.map(a => `<path d="${arrowGlyph}" transform="translate(${round(a.x)} ${round(a.y)}) rotate(${round(a.angle)}) scale(${round(a.scale)})" fill="${styles[a.leg].arrowColor}" stroke="#fffdf8" stroke-width="1.8" paint-order="stroke"/>`).join('')}
     ${pills.map(({ x, y, style }) => `<g transform="translate(${round(x)} ${round(y)})"><rect width="32" height="17" rx="6" fill="${style.pillBg}" stroke="${style.pillBorder}"/><text x="16" y="12.5" text-anchor="middle" font-size="11" font-weight="700" fill="${style.pillText}">${style.shortLabel}</text></g>`).join('')}</g>`
 }
 
-async function buildCardMapSvg(card, opts, id) {
-  const { points } = card, styles = legTransports(points)
+// OSRM supplies walking geometry. A taxi or transit transfer stays straight in both views.
+async function walkingPaths(points, styles) {
+  const paths = []
+  for (let i = 0; i < styles.length;) {
+    if (styles[i].kind !== 'walk') { i++; continue }
+    const start = i
+    while (styles[i]?.kind === 'walk') i++
+    try {
+      const { legs } = await walkRoute(orderedCoords(points.slice(start, i + 1)))
+      for (let j = start; j < i; j++) {
+        const path = legs[j - start]?.path
+        if (path?.length >= 2 && path.every(p => Array.isArray(p) && coordinate(p[0], p[1]))) paths[j] = path
+      }
+    } catch { /* This walking stretch retains its straight-line fallback. */ }
+  }
+  return paths
+}
+
+async function buildCardMapSvg(card, styles, opts, id) {
+  const { points } = card
   const coords = points.map(p => [p.lon, p.lat])
   const direct = coords.slice(1).map((p, i) => [coords[i], p])
-  let legs = []
-  if (opts.fetchRoutes && points.length >= 2 && card.mode !== 'line') {
-    try { legs = (await walkRoute(orderedCoords(points))).legs } catch { /* Offline straight-line geometry. */ }
-  }
-  const routed = direct.map((_, i) => legs[i]?.path?.length >= 2 &&
-    legs[i].path.every(p => Array.isArray(p) && coordinate(p[0], p[1])))
-  const roads = direct.map((line, i) => routed[i] ? legs[i].path : line)
+  const paths = opts.fetchRoutes && card.mode !== 'line' ? await walkingPaths(points, styles) : []
+  const roads = direct.map((line, i) => paths[i] ? [line[0], ...paths[i], line[1]] : line)
   const view = viewport(points, roads), tiles = await tileLayer(view, opts)
   const stops = coords.map(view.project)
   const realPaths = roads.map(path => path.map(view.project)), directPaths = direct.map(path => path.map(view.project))
   const labels = stopLabels(points, stops, [...realPaths, ...directPaths]), boxes = labels.map(l => l.box).filter(Boolean)
   const leaders = [], names = [], pins = []
+  const pinByCoord = new Map()
   for (const { x, y, index, name, text, box } of labels) {
+    const pin = { number:pinByCoord.size || '起', color:index ? styles[index - 1].color : '#93462d' }
+    pinByCoord.set(coordKey(points[index]), pin)
+    // Leave the arrow tip exposed between close neighbours at the atlas scale.
+    const crowded = labels.some(p => p.index !== index && Math.hypot(p.x - x, p.y - y) < 32)
     if (box) {
       const ax = Math.max(box.x, Math.min(x, box.x + box.w)), ay = Math.max(box.y, Math.min(y, box.y + box.h))
       leaders.push(`<line x1="${round(x)}" y1="${round(y)}" x2="${round(ax)}" y2="${round(ay)}" stroke="#766e59" stroke-width=".9"/>`)
       names.push(`<text x="${round(box.x + box.w / 2)}" y="${round(box.y + 15)}"><title>${esc(name)}</title>${esc(text)}</text>`)
     }
-    pins.push(`<g class="pin" transform="translate(${round(x)} ${round(y)})"><title>${esc(name)}</title><circle r="8.5" fill="${index ? styles[index - 1].color : '#93462d'}" stroke="#fffdf8" stroke-width="2"/><text y="3.6" text-anchor="middle" fill="white" font-size="10" font-weight="700">${index || '起'}</text></g>`)
+    pins.push(`<g class="pin" transform="translate(${round(x)} ${round(y)})"><title>${esc(name)}</title><circle r="${crowded ? 6.5 : 8.5}" fill="${pin.color}" stroke="#fffdf8" stroke-width="2"/><text y="${crowded ? 3 : 3.6}" text-anchor="middle" fill="white" font-size="${crowded ? 9 : 10}" font-weight="700">${pin.number}</text></g>`)
   }
   const grid = 'grid-' + id
-  return { tiled: !!tiles.length, routed: routed.some(Boolean), fallback: routed.some(r => !r),
-    svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 646 380" width="646" height="380" data-zoom="${view.zoom}" role="img" aria-label="${esc(card.period || card.title || '站点')}路线图">
+  const routed = paths.some(Boolean)
+  return { tiled: !!tiles.length, routed, pinByCoord,
+    svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" data-zoom="${view.zoom}" role="img" aria-label="${esc(card.period || card.title || '站点')}路线图">
     <defs><pattern id="${grid}" width="32" height="32" patternUnits="userSpaceOnUse"><rect width="32" height="32" fill="#efece1"/><path d="M32 0H0V32" fill="none" stroke="#d6cbb6" stroke-width=".8"/></pattern></defs>
     <rect width="100%" height="100%" fill="url(#${grid})"/><g class="tiles">${tiles.join('')}</g>
-    ${routeLayer('real', realPaths, styles, stops, boxes, routed)}
-    ${routeLayer('direct', directPaths, styles, stops, boxes, routed)}
+    ${routed ? routeLayer('real', realPaths, styles, stops, boxes, paths) : ''}
+    ${routeLayer('direct', directPaths, styles, stops, boxes, paths)}
     ${leaders.join('')}${pins.join('')}<g fill="#23382e" stroke="#fffdf8" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke" text-anchor="middle" font-size="14" font-weight="700">${names.join('')}</g></svg>` }
 }
 
 const css = `
 * { box-sizing:border-box }
-:root { --paper:#fcf8ed; --rule:#d6cbb6; --day1:#93462d; --day2:#226464; --day3:#626036; --day4:#9d4d29; --day5:#69485b }
-html,body { margin:0; background:#e8e3d6; color:#1e342f; font-family:"Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif; font-variant-numeric:tabular-nums }
+:root {
+  --paper:#fcf8ed; --rule:#d6cbb6; --ink:#182721; --secondary:#35483f; --muted:#596b61;
+  --day1:#93462d; --day2:#226464; --day3:#626036; --day4:#9d4d29; --day5:#69485b;
+  --serif:"Noto Serif SC","Songti SC","STSong","SimSun",Georgia,serif;
+  scrollbar-color:#c5bda9 transparent
+}
+html,body { margin:0; background:#ece7db; color:var(--ink); font-family:"Noto Sans SC","PingFang SC","Hiragino Sans GB","Microsoft YaHei UI",system-ui,sans-serif; font-variant-numeric:tabular-nums }
+::selection { background:#d9ebe3; color:#133429 }
 body { padding:16px 12px 40px }
 nav,.day-sheet { width:100%; max-width:680px; margin:0 auto }
-nav { position:sticky; top:8px; z-index:1; padding:10px 12px; background:var(--paper); border:1px solid var(--rule); border-radius:6px; margin-bottom:14px; box-shadow:0 4px 14px #18272112 }
+nav { position:sticky; top:8px; z-index:1; padding:10px 14px; background:var(--paper); border:1px solid var(--rule); border-radius:6px; margin-bottom:14px }
 .nav-row,.controls { display:flex; align-items:center; flex-wrap:wrap; gap:6px }
-.controls { margin-top:7px }
-select,button { font-family:inherit; font-weight:600; line-height:1.4; font-size:14px; padding:6px 10px; border:1px solid #c9c0ac; border-radius:5px; color:#213c32; background:#fffdf8; cursor:pointer }
+.controls { margin-top:8px }
+select,button { font-family:inherit; font-size:14px; font-weight:600; line-height:1.4; padding:7px 12px; border:1px solid #c5bda9; border-radius:5px; color:var(--secondary); background:#fffdf8; cursor:pointer }
 select { flex:1; min-width:5em }
-button:disabled { opacity:.45; cursor:default }
-button[aria-pressed=true] { background:#10664e; color:white; border-color:#10664e }
+button:enabled:hover,select:hover { background:#f3efe4 }
+button:disabled { color:#68776e; background:#f3efe4; cursor:default }
+button[aria-pressed=true],button[aria-pressed=true]:hover { background:#10664e; color:white; border-color:#10664e }
 :focus-visible { outline:3px solid #c98232; outline-offset:2px }
-.day-sheet { background:var(--paper); box-shadow:0 8px 24px #18272116; overflow-wrap:anywhere }
-.card { width:100%; background:var(--paper); overflow:hidden }
-.card + .card { border-top:1px solid var(--rule) }
-.issue { padding:11px 26px; display:flex; align-items:center; justify-content:space-between; gap:10px; font-size:15px; line-height:24px; letter-spacing:.025em; border-top:5px solid var(--accent) }
-.issue span:first-child { font-weight:650; color:#34463b }
-.issue .page-no { font-weight:750; font-size:15px; white-space:nowrap; color:#62432b }
-.hero { display:flex; height:220px; gap:4px; background:#fff9ea }
-.hero.duo { height:210px }
-.photo { flex:1; min-width:0; margin:0; position:relative }
-.duo .photo:first-child { flex:1.6 }
-.photo img { width:100%; height:100%; display:block; object-fit:cover }
-.photo figcaption { position:absolute; right:8px; bottom:6px; max-width:90%; font-size:12px; line-height:1.5; color:#fff; background:rgba(23,34,27,.74); padding:2px 7px; border-radius:2px }
-.intro { padding:13px 23px 14px }
-.intro h1 { font:750 35px/1.35 "Noto Serif SC","Songti SC","SimSun",Georgia,serif; color:#23382e; letter-spacing:-.035em; margin:0 }
-.intro h1 + p { margin-top:6px }
-.intro p { font-size:17px; line-height:1.55; margin:0; color:#3b493e }
-.mapblock { margin:0 17px }
-.maphead { border-top:2px solid var(--accent); padding:8px 3px 5px; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:6px }
-.maphead strong { font-size:17px; line-height:1.35; color:var(--accent) }
+
+.day-sheet { --gutter:32px; background:var(--paper); box-shadow:0 8px 24px #18272116; overflow-wrap:anywhere }
+.masthead { padding:28px var(--gutter) 22px; border-top:5px solid var(--accent); border-bottom:1px solid #dfd7c7 }
+.day-meta,.period-row,.maphead { display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:6px 14px }
+.day-meta,.period-row { color:var(--muted); font-size:13px; line-height:1.5 }
+.day-meta b,.period-row strong,.maphead strong { color:var(--accent) }
+h1,h2 { margin:0; font-family:var(--serif); font-weight:700; text-wrap:balance }
+h1 { margin-top:12px; font-size:30px; line-height:1.3; letter-spacing:-.02em }
+.subtitle,.intro,.morning,.map-caption,.notes { text-wrap:pretty }
+.subtitle { max-width:38em; margin:7px 0 0; font-size:15px; line-height:1.6; color:var(--secondary) }
+.glance { display:flex; align-items:baseline; flex-wrap:wrap; gap:4px 18px; margin-top:16px; padding:10px 14px; background:#f3ede0; border-radius:6px; font-size:14px; line-height:1.5; color:var(--secondary) }
+.morning { margin:10px 0 0; font-size:14px; line-height:1.6; color:var(--secondary) }
+.morning strong { color:var(--muted); margin-right:.65em }
+
+.card { padding-top:26px; background:#fcfaf4 }
+.card + .card { margin-top:8px; border-top:1px solid var(--rule) }
+.card-head { padding:0 var(--gutter) }
+.period-row strong { font-size:14px }
+h2 { margin-top:6px; font-size:23px; line-height:1.35 }
+.intro { margin:6px 0 0; font-size:15.5px; line-height:1.65; color:var(--secondary) }
+.hero { display:grid; height:230px; margin:16px var(--gutter) 0; border:1px solid var(--rule); border-radius:8px; overflow:hidden }
+.hero.duo { height:200px; grid-template-columns:1.55fr 1fr; gap:6px }
+.photo { min-width:0; min-height:0; margin:0; position:relative }
+.photo img { display:block; width:100%; height:100%; object-fit:cover }
+.photo figcaption { position:absolute; inset:auto 0 0; padding:34px 12px 9px; background:linear-gradient(transparent, rgba(20,32,26,.72)); font-size:13px; line-height:1.5; color:white; text-shadow:0 1px 2px #14201a }
+
+.mapblock { margin:20px var(--gutter) 0 }
+.maphead strong { font-size:14.5px; line-height:1.5 }
 .keys,.key { display:inline-flex; align-items:center; gap:10px }
-.key { gap:3px; font-size:14px; color:#34463c }
+.key { gap:4px; font-size:13px; color:var(--secondary); white-space:nowrap }
 .key svg { width:21px; height:15px }
-.order { display:flex; flex-wrap:wrap; align-items:center; gap:2px 6px; margin:1px 3px 7px; color:#2f443b; font-size:16px; font-weight:650 }
-.order i { font:normal 18px Arial; color:#9e7658 }
-.panel { overflow:hidden; outline:1px solid #b8b9a7; outline-offset:-1px; border-radius:4px; background:#efece1 }
-.panel>svg { width:100%; height:auto; display:block }
-.tiles { filter:saturate(.76) contrast(.96) brightness(1.02) sepia(.06) }
-.direct,.straight .real { display:none }
-.straight .direct { display:inline }
-.map-caption { margin:8px 4px 0; color:#34463b; font-size:15px; line-height:1.55 }
-.notes { margin:12px 20px 8px; padding:9px 3px 0; border-top:1px solid var(--rule); display:grid; gap:7px }
-.notes p { margin:0; font-size:16px; line-height:1.6 }
-.notes b { color:#263e34 }
-.credit { margin:9px 23px 0; padding-bottom:12px; font-size:11px; line-height:1.5; color:#59675c }
+.order { display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 6px; margin:5px 0 9px; color:var(--secondary); font-size:14px; line-height:1.5 }
+.order i { font-style:normal; color:var(--muted) }
+.map-frame { padding:6px; background:#f3ede0; border:1px solid #d2c8b4; border-radius:8px }
+.map-frame>svg { width:100%; height:auto; display:block }
+.tiles { filter:saturate(.72) contrast(.94) brightness(1.02) }
+.real,.road-view .direct { display:none }
+.road-view .real { display:inline }
+.map-caption { margin:8px 0 0; color:#4a5c53; font-size:13.5px; line-height:1.6 }
+
+.stop-list { margin:18px var(--gutter) 0; padding:0; list-style:none; border-bottom:1px solid #e6decb }
+.stop-list li { display:grid; grid-template-columns:54px minmax(0,1fr); align-items:baseline; padding:9px 0; border-top:1px solid #e6decb }
+.stop-time { font-size:14px; font-weight:600; color:var(--muted) }
+.stop-main { display:flex; align-items:baseline; flex-wrap:wrap; gap:4px 6px }
+.stop-name { display:inline-flex; align-items:baseline; gap:6px; font-size:15px; line-height:1.55 }
+.badge { align-self:baseline; flex:none; min-width:18px; height:18px; line-height:18px; border-radius:50%; color:white; background:var(--pin); text-align:center; font-size:11px; font-weight:700 }
+.pill { display:inline-block; max-width:100%; padding:2px 7px; border-radius:5px; font-size:12px; line-height:1.5; color:#504c40; background:#eee9dc }
+.rating { color:#7a4710; background:#f6ead7 }
+.arrival { color:var(--pill-text); background:var(--pill-bg); box-shadow:inset 0 0 0 1px var(--pill-border) }
+.notes { margin:16px var(--gutter) 0; font-size:15px; line-height:1.72; color:#2b3d35 }
+.notes p { margin:0 }
+.notes p + p { margin-top:10px }
+.credit { padding:14px var(--gutter) 24px; font-size:11px; line-height:1.5; color:#68776e }
 .render-capture { padding:0 }
 .render-capture nav { display:none }
 .render-capture .day-sheet { width:680px; margin:0; box-shadow:none }
-@media screen and (max-width:680px) {
-  body { padding:6px 0 20px } nav { top:0; margin-bottom:6px }
-  .issue { padding:8px 13px; font-size:13px } .issue .page-no { font-size:13px }
-  .intro { padding:12px 14px } .intro h1 { font-size:28px }
-  .mapblock { margin:0 9px } .order,.key,.map-caption { font-size:13px }
-  .notes { margin:10px 13px 7px } .hero,.hero.duo { height:170px }
+@media screen and (max-width:600px) {
+  body { padding:0 0 20px } nav { top:0; margin-bottom:6px }
+  .day-sheet { --gutter:16px }
+  h1 { font-size:28px }
+  .hero { height:190px } .hero.duo { height:165px }
+  .stop-list li { grid-template-columns:48px minmax(0,1fr) }
 }
 @media print {
   @page { margin:8mm }
   html,body { background:white; padding:0; print-color-adjust:exact; -webkit-print-color-adjust:exact }
   nav { display:none } .day-sheet,.day-sheet[hidden] { display:block; box-shadow:none }
   .card { break-after:page } .day-sheet:last-child .card:last-child { break-after:auto }
-  .panel,.hero,.notes p { break-inside:avoid }
+  .masthead { break-after:avoid } .map-frame,.hero,.notes p,.stop-list li { break-inside:avoid }
 }
 `
 
 function fieldNotes(card) {
   if (card.notes.length) return card.notes.map(n => `<p>${esc(n)}</p>`).join('')
-  const notes = card.morning ? [`<p>${esc(card.morning)}</p>`] : []
-  for (const p of card.points.slice(card.sharedStart ? 1 : 0)) {
-    const lead = [p.time, p.name].filter(Boolean).join('　')
-    const detail = [p.rating != null ? '评分 ' + p.rating + '/5' : '', p.budget, p.transport].filter(Boolean).join(' · ')
-    notes.push(`<p><b>${esc(lead)}</b>${detail ? '　' + esc(detail) : ''}${p.note ? '　' + esc(p.note) : ''}</p>`)
-  }
-  return notes.join('')
+  return card.points.slice(card.sharedStart ? 1 : 0).filter(p => p.note)
+    .map(p => `<p><b>${esc(stopName(p))}</b>　${esc(p.note)}</p>`).join('')
+}
+
+function stopList(points, pinByCoord) {
+  if (!points.length) return ''
+  const rows = points.map(p => {
+    const pin = pinByCoord.get(coordKey(p))
+    const style = transportStyle(p.transport)
+    const rating = p.rating == null ? '' : `<span class="pill rating">${esc(p.rating)} 分</span>`
+    const budget = p.budget ? `<span class="pill">${esc(p.budget)}</span>` : ''
+    const arrival = p.transport ? `<span class="pill arrival" style="--pill-text:${style.pillText};--pill-bg:${style.pillBg};--pill-border:${style.pillBorder}">${esc(p.transport)}</span>` : ''
+    return `<li><span class="stop-time">${esc(p.time)}</span><div class="stop-main"><strong class="stop-name"><span class="badge" style="--pin:${pin.color}">${pin.number}</span>${esc(p.name)}</strong>${rating}${budget}${arrival}</div></li>`
+  })
+  return `<ol class="stop-list" aria-label="各站时间与交通">${rows.join('')}</ol>`
+}
+
+function breakdown(legs) {
+  return TRANSPORT_KINDS.map(kind => {
+    const count = legs.filter(s => s.kind === kind).length
+    return count ? TRANSPORT_STYLES[kind].shortLabel + ' ' + count + ' 段' : ''
+  }).filter(Boolean).join(' · ')
+}
+
+function masthead(trip, day, cards, di) {
+  const dayLabel = ['第 ' + (di + 1) + ' 天', dateLabel(day.date)].filter(Boolean).join(' · ')
+  const summary = breakdown(cards.flatMap(c => legTransports(c.points)))
+  const morning = [day.morningTitle, day.morningNote].filter(Boolean).join('　')
+  return `<header class="masthead"><div class="day-meta"><span>${esc(trip.title)}</span><b>${esc(dayLabel)}</b></div>
+    <h1>${esc(day.title || trip.destination || trip.title)}</h1>${day.subtitle ? '<p class="subtitle">' + esc(day.subtitle) + '</p>' : ''}
+    <div class="glance"><strong>${cards.length} 个时段</strong>${summary ? '<span>' + esc(summary) + '</span>' : ''}</div>
+    ${morning ? '<p class="morning"><strong>出发提醒</strong>' + esc(morning) + '</p>' : ''}</header>`
 }
 
 function dateLabel(date) {
@@ -370,30 +433,29 @@ function pacingLine(points) {
   return landmarks.map(p => (p.time.match(/\d{1,2}:\d{2}/)?.[0] || p.time) + ' ' + stopName(p)).join(' → ')
 }
 
-async function cardHtml(card, day, di, ci, count, opts) {
-  const [map, allPhotos] = await Promise.all([buildCardMapSvg(card, opts, di + '-' + ci),
+async function cardHtml(card, di, ci, count, opts) {
+  const points = card.points, legs = legTransports(points)
+  const [map, allPhotos] = await Promise.all([buildCardMapSvg(card, legs, opts, di + '-' + ci),
     opts.fetchPhotos ? Promise.all(card.photos.map(p => loadPhoto(p, opts))) : []])
-  const photos = allPhotos.filter(Boolean), points = card.points
-  const hero = photos.map((p, i) => `<figure class="photo" data-photo="${i}"><img alt="${esc(p.caption)}" src="${p.src}" style="object-position:${p.position}">${p.caption ? '<figcaption>' + esc(p.caption) + '</figcaption>' : ''}</figure>`).join('')
-  const styles = points.length > 1 ? usedTransportStyles(points) : [], legs = legTransports(points)
-  const summary = card.mapSummary || styles.map(s => s.shortLabel + ' ' + legs.filter(l => l.kind === s.kind).length + ' 段').join(' · ') || '站点位置'
-  const keys = styles.map(s => `<span class="key" data-kind="${s.kind}"><svg viewBox="0 0 21 15" aria-hidden="true"><path d="M0 7.5h16" stroke="${s.color}" stroke-width="3"${s.dashArray ? ` stroke-dasharray="${s.dashArray}"` : ''}/><path d="M12 2l8 5.5-8 5.5z" fill="${s.arrowColor}"/></svg>${s.shortLabel}</span>`).join('')
-  const title = card.title || (ci === 0 ? day.title : '')
-  const issue = ['第' + (di + 1) + '天', dateLabel(day.date)].filter(Boolean).join('　')
+  const photos = allPhotos.filter(Boolean)
+  const hero = photos.map((p, i) => `<figure class="photo" data-photo="${i}"><img alt="${esc(p.caption)}" src="${p.src}" style="object-position:${esc(p.position)}">${p.caption ? '<figcaption>' + esc(p.caption) + '</figcaption>' : ''}</figure>`).join('')
+  const summary = card.mapSummary || breakdown(legs) || '站点位置'
+  const keys = [...new Set(legs)].map(s => `<span class="key" data-kind="${s.kind}"><svg viewBox="0 0 21 15" aria-hidden="true"><path d="M0 7.5h16" stroke="${s.color}" stroke-width="3"/><path d="M12 2l8 5.5-8 5.5z" fill="${s.arrowColor}"/></svg>${s.shortLabel}</span>`).join('')
+  const title = card.title || (points.length > 1 ? stopName(points[0]) + '至' + stopName(points.at(-1)) : points[0]?.name)
   const pacing = card.mapCaption || pacingLine(points)
   const notes = fieldNotes(card)
-  const credits = [map.tiled ? opts.attribution : '底图：示意网格',
-    map.routed ? '道路几何：OSRM 步行路网' : '', map.fallback ? '直线示意' : '',
-    points.some(p => /高德/.test(p.note + p.transport)) ? '交通实查：高德' : ''].filter(Boolean)
+  const hasAmap = [...card.notes, ...points.flatMap(p => [p.note, p.transport])].some(text => /高德/.test(text))
+  const credits = [map.tiled ? opts.attribution : '底图：示意网格', map.routed ? '步行路网：OSRM' : '', hasAmap ? '实查来源：高德' : ''].filter(Boolean)
   const photoCredits = photos.map((p, i) => p.credit ? `<span data-credit="${i}">　/　${esc(p.credit)}</span>` : '').join('')
-  return `<article class="card${card.mode === 'line' || !map.routed ? ' straight' : ''}">
-    <header class="issue"><span>${esc(issue)}　·　${esc(card.period || card.title || day.title || '行程')}</span><span class="page-no">第 ${ci + 1}/${count} 张</span></header>
+  return `<article class="card"${map.routed ? ' data-routed' : ''}>
+    <header class="card-head"><div class="period-row"><strong>${String(ci + 1).padStart(2, '0')} · ${esc(card.period || '行程')}</strong><span>${ci + 1} / ${count}</span></div>
+    ${title ? '<h2>' + esc(title) + '</h2>' : ''}${card.intro ? '<p class="intro">' + esc(card.intro) + '</p>' : ''}</header>
     ${hero ? `<div class="hero${photos.length === 2 ? ' duo' : ''}">${hero}</div>` : ''}
-    ${title || card.intro ? `<div class="intro">${title ? '<h1>' + esc(title) + '</h1>' : ''}${card.intro ? '<p>' + esc(card.intro) + '</p>' : ''}</div>` : ''}
-    <div class="mapblock"><div class="maphead"><strong>${esc(summary)}</strong><span class="keys">${keys}</span></div>
+    ${points.length ? `<div class="mapblock"><div class="maphead"><strong>${esc(summary)}</strong><span class="keys">${keys}</span></div>
     <div class="order">${points.map(p => '<span>' + esc(stopName(p)) + '</span>').join('<i aria-hidden="true">→</i>')}</div>
-    <div class="panel">${map.svg}</div>${pacing ? '<p class="map-caption">' + esc(pacing) + '</p>' : ''}</div>
-    ${notes ? '<div class="notes">' + notes + '</div>' : ''}<footer class="credit">${credits.map(esc).join('　/　')}${photoCredits}</footer></article>`
+    <div class="map-frame">${map.svg}</div>${pacing ? '<p class="map-caption">' + esc(pacing) + '</p>' : ''}</div>` : '<p class="notes">本时段暂无站点。</p>'}
+    ${stopList(points, map.pinByCoord)}${notes ? '<div class="notes">' + notes + '</div>' : ''}
+    <footer class="credit">${points.length ? credits.map(esc).join('　/　') : ''}${photoCredits}</footer></article>`
 }
 
 // Kept entirely local: navigating, switching layers and printing work from file://.
@@ -418,16 +480,18 @@ function atlasControls() {
     sheets.forEach((sheet, i) => { sheet.hidden = i !== index })
     prev.disabled = index === 0
     next.disabled = index === sheets.length - 1
-    const cards = [...sheets[index].querySelectorAll('.card')]
+    const routedCards = sheets[index].querySelectorAll('[data-routed]')
+    const roadView = !!sheets[index].querySelector('.road-view')
     for (const button of toggles) {
-      button.setAttribute('aria-pressed', cards.every(c => c.classList.contains('straight') === (button.dataset.mode === 'line')))
+      button.disabled = button.dataset.mode === 'real' && !routedCards.length
+      button.setAttribute('aria-pressed', roadView === (button.dataset.mode === 'real'))
     }
   }
   select.onchange = () => { showDay(select.selectedIndex); window.scrollTo(0, 0) }
   prev.onclick = () => { showDay(select.selectedIndex - 1); window.scrollTo(0, 0) }
   next.onclick = () => { showDay(select.selectedIndex + 1); window.scrollTo(0, 0) }
   for (const button of toggles) button.onclick = () => {
-    sheets[select.selectedIndex].querySelectorAll('.card').forEach(card => card.classList.toggle('straight', button.dataset.mode === 'line'))
+    sheets[select.selectedIndex].querySelectorAll('[data-routed]').forEach(card => card.classList.toggle('road-view', button.dataset.mode === 'real'))
     showDay(select.selectedIndex)
   }
   showDay(select.selectedIndex)
@@ -437,13 +501,13 @@ async function buildHtml(trip, days, opts) {
   const sheets = [], choices = []
   for (const [di, day] of trip.days.entries()) {
     const cards = []
-    for (const [ci, card] of days[di].entries()) cards.push(await cardHtml(card, day, di, ci, days[di].length, opts))
-    sheets.push(`<section class="day-sheet" data-day="${di + 1}" style="--accent:var(--day${di % 5 + 1})"${di ? ' hidden' : ''}>${cards.join('\n')}</section>`)
+    for (const [ci, card] of days[di].entries()) cards.push(await cardHtml(card, di, ci, days[di].length, opts))
+    sheets.push(`<section class="day-sheet" data-day="${di + 1}" style="--accent:var(--day${di % 5 + 1})"${di ? ' hidden' : ''}>${masthead(trip, day, days[di], di)}${cards.join('\n')}</section>`)
     choices.push(`<option value="${di + 1}">第${di + 1}天　${esc(day.title || dateLabel(day.date))}</option>`)
   }
   return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(trip.title)}</title><style>${css}</style></head>
     <body><nav aria-label="行程导航"><div class="nav-row"><select aria-label="选择行程日期">${choices.join('')}</select><button id="prev">上一天</button><button id="next">下一天</button></div>
-    <div class="controls" role="group" aria-label="路线显示"><button data-mode="real">真实道路</button><button data-mode="line">直线箭头</button></div></nav>
+    <div class="controls" role="group" aria-label="路线显示"><button data-mode="line" aria-pressed="true">直线实线</button><button data-mode="real" aria-pressed="false">步行路网</button></div></nav>
     <main>${sheets.join('\n')}</main><script>(${atlasControls.toString()})()</script></body></html>`
 }
 
@@ -496,7 +560,7 @@ export async function renderGuide(input, options = {}) {
   if (!Number.isInteger(opts.quality) || opts.quality < 0 || opts.quality > 100) throw new Error('quality must be an integer from 0 to 100')
   opts.tileUrl = opts.fetchTiles && readEnvValue('TILE_URL') || defaultTiles
   opts.attribution = opts.fetchTiles && readEnvValue('TILE_ATTRIBUTION') || '地图数据 © OpenStreetMap contributors'
-  const days = trip.days.map(day => editorialCards(day, trip.title))
+  const days = trip.days.map(editorialCards)
   const html = await buildHtml(trip, days, opts)
   await mkdir(outputDir, { recursive:true })
   const stage = await mkdtemp(join(outputDir, '.render-'))

@@ -29,13 +29,13 @@ const longFlatTrip = {
 const offline = { fetchTiles:false, fetchRoutes:false, fetchPhotos:false, skipImages:true }
 const malicious = '<script>alert("假站")</script>'
 const stops = [
-  { name:'长街起点', shortName:'长街', lon:120, lat:30, rating:0, time:'09:00', note:'从东门集合。' },
+  { name:'长街起点', shortName:'长街', lon:120, lat:30, rating:0, budget:'预计 <20 元', time:'09:00', note:'从东门集合。' },
   { name:'溪边', lon:120.012, lat:30.003, transport:'建议打车' },
   { name:'车站', lon:120.025, lat:30.003, transport:'建议公交' },
 ]
-const photo = { url:'https://photos.example.test/lake.png', caption:'桥与溪流', credit:'摄影：林 & 江', position:'25% 70%' }
+const photo = { url:'https://photos.example.test/lake.png', caption:'桥与「溪流」 <清晨>', credit:'摄影：林 & 江', position:'25% 70%' }
 const authored = { id:'cards', title:'沿溪散步', days:[
-  { title:'过溪', date:'2026-11-28', points:[{ ...stops[0], name:'另存的平面行程' }], cards:[
+  { title:'过溪', date:'2026-11-28', subtitle:'沿岸 <慢走>', morningNote:'带水 & 雨具', points:[{ ...stops[0], name:'另存的平面行程' }], cards:[
     { period:'清晨', title:malicious, intro:'桥下的水声。', points:stops, photos:[photo], notes:['穿过石桥。', malicious] },
     { period:'下午', title:'沿溪回程', mode:'line', points:[stops[2], { ...stops[0], name:malicious, transport:'步行' }] },
   ] },
@@ -46,6 +46,17 @@ async function workspace(t) {
   const dir = await mkdtemp(join(tmpdir(), 'travel-render-'))
   t.after(() => rm(dir, { recursive:true, force:true }))
   return dir
+}
+
+async function openBrowser(t) {
+  for (const channel of ['chrome', 'msedge', undefined]) {
+    try {
+      const browser = await chromium.launch({ channel })
+      t.after(() => browser.close())
+      return browser
+    } catch { /* Try the next installed Chromium. */ }
+  }
+  assert.fail('A Chromium browser is required for output verification')
 }
 
 const articles = html => [...html.matchAll(/<article\b[^>]*>([\s\S]*?)<\/article>/g)].map(m => m[1])
@@ -86,20 +97,28 @@ test('authored cards keep editorial copy, page numbers and scoped transport keys
   const result = await renderGuide(authored, { ...offline, outputDir:await workspace(t) })
   const html = await readFile(result.htmlPath, 'utf8')
   const [first, second, empty] = articles(html)
-  assert.match(first, /第 1\/2 张/)
-  assert.match(second, /第 2\/2 张/)
-  assert.match(first, /星期六/)
+  assert.match(first, /01 · 清晨<\/strong><span>1 \/ 2/)
+  assert.match(second, /02 · 下午<\/strong><span>2 \/ 2/)
+  assert.equal(html.match(/<header class="masthead">/g).length, 2)
+  assert.match(html, /第 1 天 · 11月28日星期六/)
+  assert.match(html, /2 个时段<\/strong><span>步行 1 段 · 打车 1 段 · 公交 1 段/)
+  assert.match(html, /沿岸 &lt;慢走&gt;/)
+  assert.match(html, /出发提醒<\/strong>带水 &amp; 雨具/)
+  assert.doesNotMatch(first + second, /星期六|带水|第 1 天/)
   assert.match(first, /打车 1 段 · 公交 1 段/)
   assert.match(first, /&lt;script&gt;alert\(&quot;假站&quot;\)&lt;\/script&gt;/)
   assert.doesNotMatch(html, /<script>alert|另存的平面行程|NaN|undefined|Infinity/)
   assert.doesNotMatch(first, /从东门集合|<img /)
-  assert.match(second, /评分 0\/5/)
+  assert.match(second, /class="pill rating">0 分/)
+  assert.match(first, /预计 &lt;20 元/)
+  assert.equal(first.match(/class="pill rating"/g).length, 1)
   assert.deepEqual([first, second, empty].map(card => [...card.matchAll(/class="key" data-kind="([^"]+)"/g)].map(m => m[1])),
     [['taxi', 'transit'], ['walk'], []])
-  for (const card of [first, second, empty]) {
-    assert.match(card, /<g class="real">/)
+  for (const card of [first, second]) {
+    assert.doesNotMatch(card, /<g class="real">|stroke-dasharray/)
     assert.match(card, /<g class="direct">/)
   }
+  assert.match(empty, /本时段暂无站点/)
   assert.match(first, /<text[^>]*>打车<\/text>/)
   assert.match(first, /<text[^>]*>公交<\/text>/)
   assert.match(first, /<g class="pin"[^>]+><title>长街起点<\/title>/)
@@ -113,12 +132,66 @@ test('single, coincident, dateline and distant stops have finite projections and
   const cards = articles(await readFile(result.htmlPath, 'utf8'))
   assert.deepEqual(cards.map(c => Number(c.match(/data-zoom="(\d+)"/)[1])), [15, 16, 17, 10])
   assert.deepEqual(cards.map(c => [...c.matchAll(/class="pin"/g)].length), [1, 1, 2, 2])
+  assert.deepEqual([...cards[1].matchAll(/class="badge"[^>]*>([^<]+)/g)].map(m => m[1]), ['起', '起'])
+  assert.doesNotMatch(cards[1], /rotate\(/)
   for (const card of cards) {
     assert.doesNotMatch(card, /NaN|Infinity/)
     for (const match of card.matchAll(/class="pin" transform="translate\(([-\d.]+) ([-\d.]+)\)/g)) {
-      assert.ok(+match[1] >= 54 && +match[1] <= 592 && +match[2] >= 46 && +match[2] <= 334)
+      assert.ok(+match[1] >= 32 && +match[1] <= 572 && +match[2] >= 26 && +match[2] <= 330)
     }
   }
+})
+
+test('straight legs have one terminal arrow in the travel direction and clear midpoint pills only on long transfers', async t => {
+  const start = { name:'集合', lon:120, lat:30 }
+  const end = { name:'终点', lon:120.05, lat:30, transport:'公交' }
+  const cards = [
+    { points:[start, { ...end, lon:120.007, name:'短途', transport:'打车' }, end] },
+    { points:[start, { ...end, transport:'打车' }, { ...end, lon:120.025, name:'折返', transport:'步行' }] },
+    { points:stops },
+  ]
+  const result = await renderGuide({ ...authored, days:[{ cards }] }, { ...offline, outputDir:await workspace(t) })
+  const browser = await openBrowser(t)
+  const page = await browser.newPage({ offline:true })
+  await page.goto(pathToFileURL(result.htmlPath).href)
+  const measures = await page.locator('.map-frame svg').evaluateAll(maps => maps.map(map => {
+    const legs = [...map.querySelectorAll('.direct polyline:nth-child(2)')]
+    const arrows = [...map.querySelectorAll('.direct > path')]
+    const obstacles = [...map.querySelectorAll('.pin,.direct > path,svg > g:last-child > text')]
+    const pills = [...map.querySelectorAll('.direct rect')].map(rect => {
+      const box = rect.getBoundingClientRect()
+      return {
+        label:rect.nextElementSibling.textContent,
+        x:rect.parentNode.transform.baseVal.getItem(0).matrix.e + rect.width.baseVal.value / 2,
+        collides:obstacles.some(el => {
+          const other = el.getBoundingClientRect()
+          return box.left < other.right && other.left < box.right && box.top < other.bottom && other.top < box.bottom
+        }),
+      }
+    })
+    return { arrowCount:arrows.length, pills, legs:legs.map((line, i) => {
+      const [a, b] = line.points
+      const dx = b.x - a.x, dy = b.y - a.y, length = Math.hypot(dx, dy)
+      const transform = arrows[i].transform.baseVal
+      const { e:x, f:y } = transform.getItem(0).matrix
+      return { length, midpoint:(a.x + b.x) / 2, distanceToB:Math.hypot(b.x - x, b.y - y),
+        crossTrack:Math.abs(dx * (y - a.y) - dy * (x - a.x)) / length,
+        angleError:Math.abs(transform.getItem(1).angle - Math.atan2(dy, dx) * 180 / Math.PI) }
+    }) }
+  }))
+  for (const { arrowCount, legs, pills } of measures) {
+    assert.equal(arrowCount, legs.length)
+    for (const leg of legs) {
+      assert.ok(leg.crossTrack < .02 && leg.angleError < .02, 'arrow is on the straight vector and points toward B')
+      assert.ok(leg.distanceToB >= 8 && leg.distanceToB <= 52.02 && leg.distanceToB < leg.length / 2)
+    }
+    for (const pill of pills) {
+      assert.equal(pill.collides, false)
+      assert.ok(legs.some(leg => leg.length >= 78 && Math.abs(pill.x - leg.midpoint) < .02))
+    }
+  }
+  assert.ok(measures[0].legs[0].length < 78)
+  assert.deepEqual(measures.map(m => m.pills.map(p => p.label)), [['公交'], [], ['打车', '公交']])
 })
 
 test('route vertices, tile grid, bounded fetches, photo cache and provider fallback', async t => {
@@ -137,10 +210,10 @@ test('route vertices, tile grid, bounded fetches, photo cache and provider fallb
     if (hostname === 'photos.example.test') { photos++; return new Response(png) }
     if (hostname === 'routes.example.test') {
       routes++
-      assert.match(pathname, /120\.000000,30\.000000;120\.012000,30\.003000/)
-      return Response.json({ code:'Ok', routes:[{ legs:stops.slice(1).map((p, i) => ({
-        steps:[{ geometry:{ coordinates:[[stops[i].lon, stops[i].lat], [p.lon, p.lat + .004], [p.lon, p.lat]] } }],
-      })) }] })
+      assert.match(pathname, /120\.000000,30\.000000;120\.012000,30\.003000$/)
+      return Response.json({ code:'Ok', routes:[{ legs:[{
+        steps:[{ geometry:{ coordinates:[[120, 30], [120.006, 30.007], [120.012, 30.003]] } }],
+      }] }] })
     }
     assert.equal(hostname, 'tiles.example.test')
     assert.match(pathname, /^\/\d+\/\d+\/\d+\.png$/)
@@ -149,21 +222,41 @@ test('route vertices, tile grid, bounded fetches, photo cache and provider fallb
     active--
     return new Response(png)
   })
-  const card = { ...authored.days[0].cards[0], photos:[photo, { ...photo, url:photo.url + '?view=2' }] }
-  const trip = { ...authored, days:[{ cards:[card] }] }
+  const card = { ...authored.days[0].cards[0], points:[stops[0], { ...stops[1], transport:'步行' }, stops[2]],
+    photos:[photo, { ...photo, url:photo.url + '?view=2' }] }
+  const trip = { ...authored, days:[{ cards:[card, authored.days[0].cards[1]] }] }
   const opts = { outputDir:join(dir, 'atlas'), cacheDir:join(dir, 'cache'), skipImages:true }
   const result = await renderGuide(trip, opts)
   const html = await readFile(result.htmlPath, 'utf8')
   assert.equal(routes, 1)
   assert.equal(peak, 4)
   assert.ok(tiles >= 6)
-  assert.equal((html.match(/<image href="data:image\/png;base64,/g) || []).length, tiles)
-  assert.equal((html.match(/data-geometry="osrm"/g) || []).length, 2)
+  assert.ok((html.match(/<image href="data:image\/png;base64,/g) || []).length >= tiles)
+  assert.equal((html.match(/data-geometry="osrm"/g) || []).length, 1)
   assert.match(html, /<div class="hero duo">/)
   assert.match(html, /object-position:25% 70%/)
   assert.match(html, /林 &amp; 江/)
+  assert.match(html, /alt="桥与「溪流」 &lt;清晨&gt;"/)
   assert.match(html, /© Test &amp; OSM/)
   assert.doesNotMatch(html, /https:\/\/(tiles|photos|routes)\.example/)
+  const browser = await openBrowser(t)
+  const page = await browser.newPage({ offline:true })
+  await page.goto(pathToFileURL(result.htmlPath).href)
+  const first = page.locator('.card').first()
+  assert.equal(await first.locator('.direct').isVisible(), true)
+  assert.equal(await first.locator('.real').isVisible(), false)
+  assert.equal(await page.getByRole('button', { name:'直线实线' }).getAttribute('aria-pressed'), 'true')
+  const direct = first.locator('.direct polyline:nth-child(2)')
+  assert.deepEqual(await direct.evaluateAll(lines => lines.map(l => l.points.length)), [2, 2])
+  assert.equal(await first.locator('.direct > path').count(), 2)
+  await page.getByRole('button', { name:'步行路网' }).click()
+  assert.equal(await first.locator('.real').isVisible(), true)
+  assert.equal(await first.locator('.direct').isVisible(), false)
+  assert.equal(await first.locator('.real > path').count(), 2)
+  assert.ok(await first.locator('.real polyline').first().evaluate(l => l.points.length > 2))
+  assert.equal(await page.locator('.card').last().locator('.direct').isVisible(), true)
+  await page.getByRole('button', { name:'直线实线' }).click()
+  assert.equal(await first.locator('.direct').isVisible(), true)
   const originalCount = tiles
   await renderGuide(trip, opts)
   assert.equal(tiles, originalCount)
@@ -172,18 +265,13 @@ test('route vertices, tile grid, bounded fetches, photo cache and provider fallb
   process.env.WALK_ROUTE_URL += 'unavailable/'
   await renderGuide(trip, { ...opts, cacheDir:join(dir, 'empty') })
   const fallback = await readFile(result.htmlPath, 'utf8')
-  assert.match(fallback, /直线示意/)
+  assert.match(fallback, /底图：示意网格/)
   assert.doesNotMatch(fallback, /<image |<figure |data-geometry="osrm"/)
 })
 
 test('headless export decodes at retina width, stitches all cards, and the offline atlas navigates and prints', async t => {
   const dir = await workspace(t)
-  let browser
-  for (const channel of ['chrome', 'msedge', undefined]) {
-    try { browser = await chromium.launch({ channel }); break } catch { /* Try next installed browser. */ }
-  }
-  assert.ok(browser, 'A Chromium browser is required for output verification')
-  t.after(() => browser.close())
+  const browser = await openBrowser(t)
   const page = await browser.newPage({ viewport:{ width:390, height:844 }, offline:true })
   for (const format of ['jpg', 'png']) {
     const result = await renderGuide(authored, { ...offline, skipImages:false, format, outputDir:join(dir, format) })
@@ -203,18 +291,17 @@ test('headless export decodes at retina width, stitches all cards, and the offli
       assert.equal(size[0], 1360)
       sizes.push(size[1])
     }
-    assert.ok(Math.abs(sizes[0] - sizes[2] - sizes[3]) <= 4, 'day one contains both cards edge to edge')
-    assert.equal(sizes[1], sizes[4])
+    await page.setViewportSize({ width:720, height:1000 })
     await page.goto(pathToFileURL(result.htmlPath).href)
-    const first = page.locator('.card').first()
-    await page.getByRole('button', { name:'直线箭头' }).click()
-    assert.equal(await first.locator('.direct').evaluate(e => getComputedStyle(e).display), 'inline')
-    assert.equal(await first.locator('.real').evaluate(e => getComputedStyle(e).display), 'none')
-    await page.getByRole('button', { name:'真实道路' }).click()
-    assert.equal(await first.locator('.direct').evaluate(e => getComputedStyle(e).display), 'none')
+    const masthead = page.locator('.day-sheet:visible .masthead')
+    assert.ok(Math.abs(sizes[0] - sizes[2] - sizes[3] - 2 * ((await masthead.boundingBox()).height + 8)) <= 5)
+    assert.equal(await page.getByRole('button', { name:'步行路网' }).isDisabled(), true)
     await page.getByRole('button', { name:'下一天' }).click()
     assert.equal(await page.locator('.day-sheet:visible').getAttribute('data-day'), '2')
+    assert.ok(Math.abs(sizes[1] - sizes[4] - 2 * (await masthead.boundingBox()).height) <= 3)
+    await page.setViewportSize({ width:390, height:844 })
     await page.getByRole('button', { name:'上一天' }).click()
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390)
     await page.getByLabel('选择行程日期').selectOption('2')
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390)
     await page.emulateMedia({ media:'print' })

@@ -37,10 +37,10 @@ test('route geometry preserves aspect and local direction across the date line',
   const points = [stop, { ...stop, lon: -179.9, name: '桥边' }, { ...stop, lon: -179.9, lat: 60.1, name: '车站' }]
   for (const mode of ['line', 'walk', 'drive', 'transit']) {
     const svg = renderDayRouteSvg({ mode, points })
-    assert.equal(svg.includes('stroke-dasharray'), mode === 'line')
+    assert.doesNotMatch(svg, /stroke-dasharray/)
     assert.equal(svg.split('<polyline ').length - 1, 2)
     assert.equal(svg.split('<line ').length - 1, 3)
-    assert.ok(svg.split(arrowGlyph).length - 1 >= 2)
+    assert.equal(svg.split(arrowGlyph).length - 1, 2)
     assert.match(svg, /rotate\(0\)/)
     assert.match(svg, /rotate\(-90\)/)
     const [a, b, c] = Array.from(svg.matchAll(/class="pin" transform="translate\(([\d.]+) ([\d.]+)\)"/g),
@@ -74,7 +74,7 @@ test('mixed legs, arrows, pills, badges and daily legends use the arrival transp
   const cards = Array.from(html.matchAll(/<article\b[^>]*>([\s\S]*?)<\/article>/g), match => match[1])
   const legendOf = card => card.match(/<ul class="map-legend"[^>]*>([\s\S]*?)<\/ul>/)[1]
   const styles = Object.values(TRANSPORT_STYLES)
-  for (const [i, card] of cards.slice(0, 2).entries()) {
+  for (const card of cards.slice(0, 2)) {
     const strokes = card.match(/<polyline\b[^>]*>/g)
     const legend = legendOf(card)
     const swatches = legend.match(/<path\b[^>]*>/g)
@@ -84,10 +84,9 @@ test('mixed legs, arrows, pills, badges and daily legends use the arrival transp
     for (const [j, style] of styles.entries()) {
       for (const element of [strokes[j], swatches[j]]) {
         assert.ok(element.includes(`stroke="${['#10664e', '#c05621', '#24568a'][j]}"`))
-        assert.equal(element.match(/stroke-dasharray="([^"]+)"/)?.[1] ?? null,
-          days[i].mode === 'line' ? style.lineDashArray : style.dashArray)
+        assert.doesNotMatch(element, /stroke-dasharray/)
       }
-      assert.ok(card.includes(`d="${arrowGlyph}" fill="${style.arrowColor}"`))
+      assert.equal(card.split(`d="${arrowGlyph}" fill="${style.arrowColor}"`).length - 1, 1)
       assert.ok(card.includes(`<span class="stop-transport" data-transport="${style.kind}">${points[j + 1].transport}</span>`))
     }
     assert.deepEqual(Array.from(card.matchAll(/<g class="leg-pill"[^>]*>\s*<rect[^>]*\/>\s*<text[^>]*>([^<]+)<\/text>/g),
@@ -100,12 +99,14 @@ test('mixed legs, arrows, pills, badges and daily legends use the arrival transp
   assert.doesNotMatch(cards[2], /class="leg-pill"|步行 \d+ 段/)
 })
 
-test('short taxi connectors retain a taxi arrow and omit the inline pill', () => {
-  const points = [0, 0.001, 1].map((lon, i) =>
-    ({ name: String(i), lon, lat: 0, transport: i === 1 ? '打车' : '' }))
-  const svg = renderDayRouteSvg({ points })
-  assert.ok(svg.includes(`d="${arrowGlyph}" fill="${TRANSPORT_STYLES.taxi.arrowColor}"`))
-  assert.doesNotMatch(svg, /class="leg-pill"/)
+test('short taxi connectors use shared arrow placement and omit the inline pill', () => {
+  for (const [longitude, expectedArrows] of [[0.001, 0], [0.1, 1]]) {
+    const points = [0, longitude, 1].map((lon, i) =>
+      ({ name: String(i), lon, lat: 0, transport: i === 1 ? '打车' : '' }))
+    const svg = renderDayRouteSvg({ points })
+    assert.equal(svg.split(`d="${arrowGlyph}" fill="${TRANSPORT_STYLES.taxi.arrowColor}"`).length - 1, expectedArrows)
+    assert.doesNotMatch(svg, /class="leg-pill"/)
+  }
 })
 
 test('escapes text and attributes in every rendering context, including SVG labels', () => {

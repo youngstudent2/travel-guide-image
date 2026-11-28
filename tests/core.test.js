@@ -75,6 +75,15 @@ test('leg styles use arrival stops and the legend keeps first-use order', () => 
   }
 })
 
+test('every transport uses solid SVG and canvas strokes in both map modes', () => {
+  for (const style of Object.values(TRANSPORT_STYLES)) {
+    assert.equal(style.dashArray, null)
+    assert.equal(style.lineDashArray, null)
+    assert.deepEqual(style.canvasDash, [])
+    assert.deepEqual(style.lineCanvasDash, [])
+  }
+})
+
 test('Amap centers use GCJ-02 inside China and preserve overseas coordinates', () => {
   assert.deepEqual(amapCenter(start), ['120.136419', '30.252474'])
   assert.deepEqual(amapCenter({ lon: -74, lat: 40.7 }), ['-74.000000', '40.700000'])
@@ -100,28 +109,37 @@ test('a road crossing the preferred label position moves the entire label clear'
   assert.ok(label.y >= 5 && label.y + label.h <= 175)
 })
 
-test('outward and return arrows face opposite directions on the same road', () => {
+test('each direction of a return trip has one arrow just before its own arrival', () => {
   const a = { x: 30, y: 70 }, b = { x: 260, y: 70 }
-  const arrows = routeArrows([[a, b], [b, a]])
-  for (const leg of [0, 1]) {
-    const placed = arrows.filter(arrow => arrow.leg === leg)
-    assert.ok(placed.length > 0)
-    assert.ok(placed.every(arrow => Math.abs(arrow.angle) === leg * 180))
+  const paths = [[a, b], [b, a]]
+  const arrows = routeArrows(paths)
+  assert.deepEqual(arrows.map(arrow => arrow.leg), [0, 1])
+  for (const arrow of arrows) {
+    const [departure, arrival] = paths[arrow.leg]
+    assert.equal(arrow.y, arrival.y)
+    assert.ok(arrow.x > a.x && arrow.x < b.x)
+    assert.ok(Math.abs(arrow.x - arrival.x) < Math.abs(arrow.x - departure.x))
+    assert.equal(Math.abs(arrow.angle), arrow.leg * 180)
   }
 })
 
-test('short connectors move arrows clear of labels and omit fully covered arrows', () => {
-  const path = [[{ x: 40, y: 55 }, { x: 80, y: 55 }]]
-  const label = { x: 60, y: 45, w: 24, h: 20 }
-  const [arrow] = routeArrows(path, { labels: [label] })
-  assert.ok(arrow && arrow.x + 10.6 * arrow.scale <= label.x)
-  assert.deepEqual(routeArrows(path, { labels: [{ ...label, x: 32, w: 56 }] }), [])
+test('a bent leg uses the arrival segment and keeps one arrow even under a label', () => {
+  const path = [[{ x: 40, y: 55 }, { x: 160, y: 55 }, { x: 160, y: 180 }]]
+  const label = { x: 145, y: 157, w: 30, h: 25 }
+  const arrows = routeArrows(path, { labels: [label] })
+  assert.equal(arrows.length, 1)
+  const [arrow] = arrows
+  assert.equal(arrow.angle, 90)
+  assert.equal(arrow.x, 160)
+  assert.ok(arrow.y > 117.5 && arrow.y + 8.5 * arrow.scale <= label.y)
+  assert.equal(routeArrows(path, { labels: [{ x: 0, y: 0, w: 200, h: 200 }] }).length, 1)
 })
 
 test('repeated points preserve direction and zero-length legs yield no arrows', () => {
   const a = { x: 40, y: 40 }, b = { x: 40, y: 180 }
   const expected = routeArrows([[a, b]])
-  assert.ok(expected.length && expected.every(arrow => arrow.angle === 90))
+  assert.equal(expected.length, 1)
+  assert.equal(expected[0].angle, 90)
   assert.deepEqual(routeArrows([[a, a, b, b]]), expected)
   assert.deepEqual(routeArrows([[], [a], [a, a]]), [])
 })

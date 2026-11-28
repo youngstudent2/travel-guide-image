@@ -81,8 +81,6 @@ h2 { font-size: 22px; line-height: 1.45; }
 .timeline { list-style: none; padding: 0; margin: 17px 0 0; }
 .timeline li { display: grid; position: relative; grid-template-columns: 28px minmax(0,1fr); gap: 11px; padding-bottom: 18px; }
 .timeline-connector { position: absolute; left: 13px; top: 31px; bottom: 3px; border-left: 2px solid var(--leg-color); pointer-events: none; }
-.timeline-connector[data-transport="taxi"] { border-left-style: dashed; }
-.timeline-connector[data-transport="transit"] { border-left-style: dotted; }
 .point-badge { width: 28px; height: 28px; border-radius: 50%; justify-content: center; background: var(--green); color: white; font-size: 13px; font-weight: 700; }
 .point-badge.hotel { background: var(--terracotta); }
 .selected .point-badge { outline: 2px solid var(--focus); outline-offset: 2px; }

@@ -296,7 +296,6 @@ export default function TripMap({
         weight: active ? 7 : style.weight,
         opacity: 1,
         interactive: true,
-        dashArray: mode === 'line' ? style.lineDashArray : style.dashArray,
       }).addTo(lines)
       const hit = L.polyline(coords, {
         className: 'leg-hit', color: 'transparent', weight: 16, interactive: true,
@@ -457,8 +456,7 @@ export default function TripMap({
           {usedTransportStyles(day.points).map(style => (
             <span key={style.kind} data-transport={style.kind}>
               <svg width="30" height="10" aria-hidden="true">
-                <path d="M2 5H28" stroke={style.color} strokeWidth="3" strokeLinecap="round"
-                  strokeDasharray={mode === 'line' ? style.lineDashArray : style.dashArray} />
+                <path d="M2 5H28" stroke={style.color} strokeWidth="3" strokeLinecap="round" />
               </svg>{style.label}
             </span>
           ))}
