@@ -183,6 +183,66 @@
   .cmd-copy:hover { border-color: var(--action); color: var(--action); }
   .cmd-copy[data-copied="true"] { background: var(--action); color: var(--action-ink); border-color: var(--action); }
 
+  /* Scenarios 3-column interactive cards */
+  #scenarios .sc-cards > .card { grid-column: 1 / -1; }
+  @media (min-width: 1024px) { #scenarios .sc-cards > .card { grid-column: auto / span 4; } }
+  @media (min-width: 640px) and (max-width: 1023px) {
+    #scenarios { --h: 2; }
+    #scenarios .sc-cards > .card { grid-column: auto / span 6; }
+  }
+  .sc-card { text-decoration: none; color: inherit; }
+  .sc-card > h3 { font-size: var(--t-card); line-height: 1.3; margin: 0; }
+  .sc-card > p { font-size: var(--t-body); line-height: 1.5; color: var(--ink); opacity: .86; margin: 8px 0 0; }
+  .sc-panel {
+    margin-top: var(--s-5); flex: 1 1 auto; display: flex; flex-direction: column;
+    padding: 16px; border-radius: var(--r-md); background: #fcfaf4; color: #182721;
+    border: 1px solid rgb(24 39 33 / .1);
+    box-shadow: 0 14px 32px -22px rgb(0 0 0 / .45);
+  }
+  .sc-ui__head {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding-bottom: 10px; border-bottom: 1px solid rgb(24 39 33 / .08);
+    font-size: 12.5px; font-weight: 500; color: #526158;
+  }
+  .sc-ui__tag {
+    display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 99px;
+    font-size: 12px; font-weight: 500; background: #e3f2ec; color: #105e47; white-space: nowrap;
+  }
+  .sc-ui__tag--amber { background: #f6ead7; color: #7a4710; }
+  .sc-ui__tag--terra { background: #fae8df; color: #9c3e1f; }
+  .sc-ui__prompt {
+    margin: 10px 0 6px; padding: 8px 10px; border-radius: 8px; background: #f3ede0;
+    font-size: 12.5px; line-height: 1.45; color: #2b3d35;
+  }
+  .sc-ui__list { display: grid; margin-top: 6px; }
+  .sc-ui__row {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 9px 6px; border-bottom: 1px solid rgb(24 39 33 / .07); font-size: 13px;
+    border-radius: 6px; transition: background-color var(--m-in) var(--ease);
+  }
+  .sc-ui__row:last-child { border-bottom: 0; }
+  .sc-card:hover .sc-ui__row--hi { background: rgb(16 102 78 / .07); }
+  .sc-ui__row--del { opacity: .62; }
+  .sc-ui__row--del b { text-decoration: line-through; color: #7a3e2c; }
+  .sc-ui__row--add { background: rgb(16 102 78 / .06); }
+  .sc-ui__main { min-width: 0; }
+  .sc-ui__main b { display: block; font-weight: 500; color: #182721; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sc-ui__main small { display: block; font-size: 12px; color: #596b61; margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sc-ui__meta { flex: none; text-align: right; font-variant-numeric: tabular-nums; font-size: 12px; color: #526158; }
+  .sc-ui__score {
+    display: inline-block; padding: 2px 7px; border-radius: 5px; font-size: 12px; font-weight: 500;
+    background: #f6ead7; color: #7a4710;
+  }
+  .sc-ui__dist {
+    display: inline-block; padding: 2px 7px; border-radius: 5px; font-size: 12px; font-weight: 500;
+    background: #e3f2ec; color: #105e47;
+  }
+  .sc-ui__anchor {
+    display: flex; align-items: center; gap: 8px; margin-top: 10px; padding: 7px 10px;
+    border-radius: 8px; background: #f3ede0; font-size: 12.5px; font-weight: 500; color: #182721;
+  }
+  .sc-ui__dot { width: 8px; height: 8px; border-radius: 50%; background: #c25632; flex: none; }
+
   /* Mega menu preview image framing */
   .nav__menu .menu-card .panel { height: 148px; overflow: hidden; border-radius: var(--r-md); }
   .nav__menu .menu-card .panel img { width: 100%; height: 100%; object-fit: cover; object-position: top center; }
@@ -204,9 +264,9 @@
           <div class="wrap grid">
             <div class="menu-col span-3">
               <p class="t-label">MCP 工具链</p>
-              <a href="#features">高德搜点与周边<span>核验分店坐标、地址与评分</span></a>
-              <a href="#features">多方式路线实查<span>步行、打车与公交耗时入表</span></a>
-              <a href="#features">免 Key 配图检索<span>Wikimedia 许可清晰实拍</span></a>
+              <a href="#scenarios">随时加减站与改线<span>临时换店或雨备顺路重排</span></a>
+              <a href="#scenarios">按高德评分挑好店<span>过滤偏远无分店，评分入图</span></a>
+              <a href="#scenarios">途经点周边挖打卡<span>沿途 300–1500m 找小吃咖啡</span></a>
             </div>
             <div class="menu-col span-3">
               <p class="t-label">渲染成品</p>
@@ -223,6 +283,7 @@
         </div>
       </div>
       <div class="nav__item"><a class="nav__link" href="#showcase">成图</a></div>
+      <div class="nav__item"><a class="nav__link" href="#scenarios">场景</a></div>
       <div class="nav__item"><a class="nav__link" href="#workflow">原理</a></div>
       <div class="nav__item"><a class="nav__link" href="#setup">配置</a></div>
     </nav>
@@ -501,7 +562,89 @@
     </div>
   </section>
 
-  <!-- Screen 5: Scroll-Assembled Typography Statement Moment -->
+  <!-- Screen 5: Real Traveler Scenarios (Dynamic Adjustments, High-Rated Shops, En-Route Discovery) -->
+  <section class="section ground-surface" id="scenarios" style="--hm: 2" aria-labelledby="scenarios-h">
+    <div class="wrap">
+      <div class="section-head">
+        <h2 id="scenarios-h">随时改线、挑高分店、挖顺路打卡。<br><span class="muted">像和本地向导聊天一样反复打磨。</span></h2>
+      </div>
+      <div class="grid sc-cards">
+        <a class="card card--row card--open sc-card" href="#setup">
+          <h3>想去哪就随时调整重排</h3>
+          <p>临时想加景点、换雨天备选或改出发时间，直接对话提出；AI 自动重查高德耗时、顺路重排并重出长图。</p>
+          <div class="sc-panel" aria-hidden="true">
+            <div class="sc-ui__head"><span>对话动态改线 · 第 1 天下午</span><span class="sc-ui__tag sc-ui__tag--terra">已顺路重排</span></div>
+            <div class="sc-ui__prompt">“下午若下雨不想爬马鞍山，改去柳州工业博物馆，出馆直接去窑埠吃晚饭。”</div>
+            <div class="sc-ui__list">
+              <div class="sc-ui__row sc-ui__row--del">
+                <div class="sc-ui__main"><b>− 马鞍山公园-观景台</b><small>原步行登山 · 遇雨跳过</small></div>
+                <span class="sc-ui__meta">已替换</span>
+              </div>
+              <div class="sc-ui__row sc-ui__row--add sc-ui__row--hi">
+                <div class="sc-ui__main"><b>+ 柳州工业博物馆</b><small>五星街打车直达 · 室内备选</small></div>
+                <span class="sc-ui__dist">3.84 km · 14 分</span>
+              </div>
+              <div class="sc-ui__row sc-ui__row--hi">
+                <div class="sc-ui__main"><b>→ 柳元元鸭脚煲（窑埠店）</b><small>出馆顺路衔接晚餐，不绕回头路</small></div>
+                <span class="sc-ui__dist">步行 704 m</span>
+              </div>
+            </div>
+          </div>
+        </a>
+
+        <a class="card card--row card--open sc-card" href="#setup">
+          <h3>按高德评分筛出口碑好店</h3>
+          <p>调用高德评分排序与门店详情实查，自动避开低分或偏远分店，把真实评分、人均预算和门牌印进长图。</p>
+          <div class="sc-panel" aria-hidden="true">
+            <div class="sc-ui__head"><span>nearby_shops · sort: rating</span><span class="sc-ui__tag sc-ui__tag--amber">高德评分核验</span></div>
+            <div class="sc-ui__list">
+              <div class="sc-ui__row sc-ui__row--hi">
+                <div class="sc-ui__main"><b>螺搭档柳州螺蛳粉（青云店）</b><small>青云路 8 号时代商厦 F1 · 预计 ¥15–30</small></div>
+                <span class="sc-ui__score">4.5 分</span>
+              </div>
+              <div class="sc-ui__row sc-ui__row--hi">
+                <div class="sc-ui__main"><b>柳元元鸭脚煲（窑埠古镇店）</b><small>蟠龙路 7 号祥源领地 23 栋 · ¥40–70</small></div>
+                <span class="sc-ui__score">4.4 分</span>
+              </div>
+              <div class="sc-ui__row">
+                <div class="sc-ui__main"><b>龙潭人家饭店（土菜老店）</b><small>龙潭路 20 号 · 预计 ¥40–75/人</small></div>
+                <span class="sc-ui__score">4.4 分</span>
+              </div>
+              <div class="sc-ui__row">
+                <div class="sc-ui__main"><b>糖叙糖水铺（窑埠 5 栋）</b><small>窑埠古镇 5 栋 · 预计 ¥12–28/人</small></div>
+                <span class="sc-ui__score">4.0 分</span>
+              </div>
+            </div>
+          </div>
+        </a>
+
+        <a class="card card--row card--open sc-card" href="#setup">
+          <h3>挖出途经点附近打卡好店</h3>
+          <p>围绕任意途经景点或酒店展开 300–1500 米半径扫描，顺脚补上高分糖水铺、早市小吃与江岸机位。</p>
+          <div class="sc-panel" aria-hidden="true">
+            <div class="sc-ui__head"><span>途经点半径检索 · 600 m</span><span class="sc-ui__tag">顺脚打卡</span></div>
+            <div class="sc-ui__anchor"><span class="sc-ui__dot"></span><span>当前途经点：窑埠古镇江岸 / 五星步行街</span></div>
+            <div class="sc-ui__list">
+              <div class="sc-ui__row sc-ui__row--hi">
+                <div class="sc-ui__main"><b>糖叙糖水铺（窑埠古镇店）</b><small>晚饭后顺路喝冰糖水 · 4.0 分</small></div>
+                <span class="sc-ui__dist">282 m · 4 分</span>
+              </div>
+              <div class="sc-ui__row sc-ui__row--hi">
+                <div class="sc-ui__main"><b>窑埠古镇江岸夜市</b><small>对岸灯影机位与手作小摊</small></div>
+                <span class="sc-ui__dist">293 m · 4 分</span>
+              </div>
+              <div class="sc-ui__row">
+                <div class="sc-ui__main"><b>青云民生市场早市</b><small>住处出门顺路买糯米饭、卷粉与酸嘢</small></div>
+                <span class="sc-ui__dist">211 m · 3 分</span>
+              </div>
+            </div>
+          </div>
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <!-- Screen 6: Scroll-Assembled Typography Statement Moment -->
   <section class="section" id="workflow" data-moment="letters-assemble" data-moment-opts='{"spread": 0.85}' aria-labelledby="workflow-h">
     <div class="wrap">
       <h2 class="mo-la__type" id="workflow-h">一个 Key 出整套攻略</h2>
@@ -584,6 +727,7 @@
           <h3>能力</h3>
           <ul>
             <li><a href="#features">MCP 工具链</a></li>
+            <li><a href="#scenarios">改线与选店</a></li>
             <li><a href="#workflow">本地数据流</a></li>
           </ul>
         </div>
