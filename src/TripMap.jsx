@@ -301,10 +301,44 @@ export default function TripMap({
       const hit = L.polyline(coords, {
         className: 'leg-hit', color: 'transparent', weight: 16, interactive: true,
       }).addTo(lines)
-      const tooltip = document.createElement('span')
-      tooltip.textContent = `第 ${i === 0 ? '起' : i} → ${i + 1} 站 · ${arrival.transport || style.label}` +
-        (Number.isFinite(leg.distance) ? ' · ' + distanceText(leg.distance) : '')
-      hit.bindTooltip(tooltip, { sticky: true, className: 'leg-tooltip' })
+      const departure = day.points[i]
+      const tooltip = document.createElement('div')
+      tooltip.className = 'leg-tooltip-body'
+      const head = document.createElement('div')
+      head.className = 'leg-tooltip-head'
+      const badge = document.createElement('span')
+      badge.className = 'leg-tooltip-tag'
+      badge.textContent = style.shortLabel
+      Object.assign(badge.style, {
+        background: style.pillBg,
+        color: style.pillText,
+        borderColor: style.pillBorder,
+      })
+      const routeTitle = document.createElement('strong')
+      routeTitle.textContent = `${i === 0 ? '起点' : `第 ${i} 站`} → 第 ${i + 1} 站`
+      head.append(badge, routeTitle)
+      const detail = document.createElement('div')
+      detail.className = 'leg-tooltip-detail'
+      if (arrival.transport) {
+        detail.textContent = arrival.transport
+      } else {
+        const parts = [style.label]
+        if (Number.isFinite(leg.distance)) parts.push(distanceText(leg.distance))
+        if (mode !== 'line' && style.kind === 'walk' && Number.isFinite(leg.duration))
+          parts.push('约 ' + Math.round(leg.duration / 60) + ' 分钟')
+        detail.textContent = parts.join(' · ')
+      }
+      const stopsLine = document.createElement('div')
+      stopsLine.className = 'leg-tooltip-stops'
+      stopsLine.textContent = `${departure.name} → ${arrival.name}`
+      tooltip.append(head, stopsLine, detail)
+      hit.bindTooltip(tooltip, {
+        sticky: true,
+        direction: 'top',
+        offset: [0, -10],
+        opacity: 1,
+        className: 'leg-tooltip',
+      })
         .on('mouseover', () => stroke.setStyle({ weight: 7 }))
         .on('mouseout', () => stroke.setStyle({ weight: active ? 7 : style.weight }))
         .on('click', () => latest.current.onSelect(arrival))
