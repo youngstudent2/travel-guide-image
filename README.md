@@ -2,7 +2,7 @@
 
 告诉 AI 你想去哪，它用高德实查路线、评分和天气，自动拆成按时段聚焦的杂志卡片，直接输出适合发微信、存手机相册的高清每日攻略长图与离线图册 — 无需手动打开网页拼图。
 
-**[查看 GitHub Pages 产品介绍页](https://youngstudent2.github.io/travel-guide-workflow/)** · **[在线查看柳州第 1 天长图](docs/showcase/liuzhou-day1.jpg)** · **[第 2 天长图](docs/showcase/liuzhou-day2.jpg)**
+**[查看 GitHub Pages 产品介绍页](https://youngstudent2.github.io/travel-guide-image/)** · **[在线查看柳州第 1 天长图](docs/showcase/liuzhou-day1.jpg)** · **[第 2 天长图](docs/showcase/liuzhou-day2.jpg)**
 
 <table>
   <tr>
@@ -29,8 +29,8 @@ AI 调用 `save_trip` 后立即用 `render_guide` 出图。终端运行 `npm run
 支持 Node.js 20.19+（20.x）、22.12+ 和 24+，完整版本约束见 [package.json](package.json)。
 
 ```sh
-git clone https://github.com/youngstudent2/travel-guide-workflow.git
-cd travel-guide-workflow
+git clone https://github.com/youngstudent2/travel-guide-image.git
+cd travel-guide-image
 npm install
 ```
 
