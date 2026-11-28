@@ -4,6 +4,15 @@
   "description": "Plan and map travel itineraries with AI · 用 AI 编排行程与旅行地图",
   "type": "module",
   "license": "MIT",
+  "author": "youngstudent2",
+  "homepage": "https://youngstudent2.github.io/travel-guide-workflow/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/youngstudent2/travel-guide-workflow.git"
+  },
+  "bugs": {
+    "url": "https://github.com/youngstudent2/travel-guide-workflow/issues"
+  },
   "engines": { "node": "^20.19.0 || >=22.12.0" },
   "keywords": ["travel", "itinerary", "amap", "mcp", "ai-workflow", "leaflet", "codex", "claude-code"],
   "scripts": {

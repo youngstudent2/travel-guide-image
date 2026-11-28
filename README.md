@@ -2,7 +2,17 @@
 
 告诉 AI 你想去哪，它用高德实查路线、评分和天气，自动拆成按时段聚焦的杂志卡片，直接输出适合发微信、存手机相册的高清每日攻略长图与离线图册 — 无需手动打开网页拼图。
 
-每天 2–3 张卡，每卡聚焦相近的 2–5 站。上午逛哪条街、午饭后从哪里接着走、下雨改去哪，都写在当天的卡片里。AI 从 Wikimedia Commons 选取与本段相符、许可清楚的地标或菜品实拍，附上署名。完整行程保存在 `trips/<id>/trip.json`，以后换店或改期可以继续编辑。
+**[查看 GitHub Pages 产品介绍页](https://youngstudent2.github.io/travel-guide-workflow/)** · **[在线查看柳州第 1 天长图](docs/showcase/liuzhou-day1.jpg)** · **[第 2 天长图](docs/showcase/liuzhou-day2.jpg)**
+
+<table>
+  <tr>
+    <td width="33%"><a href="docs/showcase/liuzhou-day1.jpg"><img src="docs/showcase/liuzhou-card1.jpg" alt="柳州第 1 天卡片一：青云早市与螺蛳粉" /></a></td>
+    <td width="33%"><a href="docs/showcase/liuzhou-day1.jpg"><img src="docs/showcase/liuzhou-card2.jpg" alt="柳州第 1 天卡片二：步行过江登马鞍山" /></a></td>
+    <td width="33%"><a href="docs/showcase/liuzhou-day1.jpg"><img src="docs/showcase/liuzhou-card3.jpg" alt="柳州第 1 天卡片三：窑埠古镇晚餐与夜市" /></a></td>
+  </tr>
+</table>
+
+每天 2–3 张卡，每卡聚焦相近的 2–5 站。上午逛哪条街、午饭后从哪里接着走、下雨改去哪，都写在当天的卡片里。AI 从 Wikimedia Commons 选取与本段相符、许可清楚的地标或菜品实拍。完整行程保存在 `trips/<id>/trip.json`，以后换店或改期可以继续编辑。
 
 | 渲染成品 | 默认位置 | 怎么用 |
 | --- | --- | --- |
@@ -16,10 +26,10 @@ AI 调用 `save_trip` 后立即用 `render_guide` 出图。终端运行 `npm run
 
 ### 1. 克隆仓库，安装依赖
 
-在仓库页面的 **Code** 菜单复制克隆地址，替换下面的 `<仓库克隆地址>`。支持 Node.js 20.19+（20.x）、22.12+ 和 24+，完整版本约束见 [package.json](package.json)。
+支持 Node.js 20.19+（20.x）、22.12+ 和 24+，完整版本约束见 [package.json](package.json)。
 
 ```sh
-git clone <仓库克隆地址> travel-guide-workflow
+git clone https://github.com/youngstudent2/travel-guide-workflow.git
 cd travel-guide-workflow
 npm install
 ```
