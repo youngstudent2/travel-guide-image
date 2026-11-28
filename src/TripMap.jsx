@@ -9,23 +9,20 @@ import {
   Minus,
   Footprints,
   MoveUpRight,
-  Car,
-  TrainFront,
   Layers,
   RefreshCw,
   X,
 } from 'lucide-react'
 import { arrowGlyph, routeArrows } from '../shared/route-arrows.js'
-import { distanceText, key, modeLabels } from './model'
+import { distanceText } from './model.js'
 import { distinctMapPoints, drawMapNames } from './MapNames.js'
 import { downloadMapImage, downloadGuideImage } from './exportMap.js'
 
-const modeIcons = {
-  walk: Footprints,
-  drive: Car,
-  transit: TrainFront,
-  line: MoveUpRight,
-}
+const modes = [
+  { value: 'walk', label: '步行路线', Icon: Footprints },
+  { value: 'line', label: '直线箭头', Icon: MoveUpRight },
+]
+const tileKey = 'travel-guide-planner.v1.tile'
 const osmUrl = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'
 const osmCredit =
   '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>'
@@ -36,12 +33,12 @@ const tilePresets = {
   osm: { label: 'OpenStreetMap 标准', url: osmUrl, credit: osmCredit },
   grayscale: { label: 'OpenStreetMap 灰阶', url: osmUrl, credit: osmCredit, filter: 'grayscale(1)' },
   voyager: {
-    label: 'Carto Voyager · 浅色',
+    label: 'Carto Voyager',
     url: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
     credit: cartoCredit,
   },
   positron: {
-    label: 'Carto Positron · 极简',
+    label: 'Carto Positron',
     url: 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',
     credit: cartoCredit,
   },
@@ -121,26 +118,22 @@ export default function TripMap({
   status,
   onMode,
   onRetry,
-  onPick,
-  picking,
-  cancelPick,
+  mode,
   selected,
   onSelect,
-  shops,
-  onShop,
   focus,
 }) {
   const container = useRef(null),
     mapRef = useRef(null),
     latest = useRef(null)
-  latest.current = { onSelect, onPick, onShop, picking, day, route, shops }
+  latest.current = { onSelect, route }
   const [tilesFailed, setTilesFailed] = useState(false)
   const [exporting, setExporting] = useState(false)
   const [exportError, setExportError] = useState('')
   const tileLayer = useRef(null)
   const [preset, setPreset] = useState(() => {
     try {
-      const saved = localStorage.getItem(key + '.tile')
+      const saved = localStorage.getItem(tileKey)
       return Object.hasOwn(tilePresets, saved) ? saved : 'default'
     } catch {
       return 'default'
@@ -165,8 +158,8 @@ export default function TripMap({
     if (preset !== 'default') tileUrl += '?key=' + encodeURIComponent(cartoKey)
     credit = cartoCredit
   }
-  const ModeIcon = modeIcons[day.mode]
-  const stroke = day.mode === 'line' ? '#a84b2a' : '#147759'
+  const ModeIcon = mode === 'line' ? MoveUpRight : Footprints
+  const stroke = mode === 'line' ? '#a84b2a' : '#147759'
   const coordsKey = day.points.map((p) => p.lon + ',' + p.lat).join(';')
   useEffect(() => {
     const map = L.map(container.current, {
@@ -179,10 +172,6 @@ export default function TripMap({
     mapRef.current = map
     const observer = new ResizeObserver(() => map.invalidateSize())
     observer.observe(container.current)
-    map.on('click', (event) => {
-      if (latest.current.picking)
-        latest.current.onPick({ lon: event.latlng.lng, lat: event.latlng.lat })
-    })
     L.control
       .scale({ imperial: false, position: 'bottomright', maxWidth: 80 })
       .addTo(map)
@@ -227,35 +216,17 @@ export default function TripMap({
     if (focus)
       map.setView(pos(focus), Math.max(map.getZoom(), 15), { animate: false })
   }, [focus])
-  const previousShops = useRef(null)
-  useEffect(() => {
-    if (shops?.length) fit(mapRef.current, shops)
-    else if (previousShops.current?.length)
-      fit(mapRef.current, latest.current.day.points, latest.current.route?.legs)
-    previousShops.current = shops
-  }, [shops])
   useEffect(() => {
     const map = mapRef.current
     const layer = L.layerGroup().addTo(map)
     const labels = L.layerGroup().addTo(map)
     const arrows = L.layerGroup().addTo(map)
-    const entries = [
-      ...day.points.map((point, i) => ({
-        point,
-        type: i === 0 ? 'start' : 'stop',
-        color: i === 0 ? '#884126' : '#174a3c',
-        click: () =>
-          latest.current.picking
-            ? latest.current.onPick(point)
-            : latest.current.onSelect(point),
-      })),
-      ...(shops || []).map((point) => ({
-        point,
-        type: 'shop',
-        color: '#8b4b29',
-        click: () => latest.current.onShop(point),
-      })),
-    ]
+    const entries = day.points.map((point, i) => ({
+      point,
+      type: i === 0 ? 'start' : 'stop',
+      color: i === 0 ? '#884126' : '#174a3c',
+      click: () => latest.current.onSelect(point),
+    }))
     for (const { point, type, click } of distinctMapPoints(entries)) {
       L.marker(pos(point), {
         title: point.name,
@@ -278,13 +249,13 @@ export default function TripMap({
       labels.remove()
       layer.remove()
     }
-  }, [day.points, selected, shops, route, stroke])
+  }, [day.points, selected, route, stroke])
   useEffect(() => {
     const map = mapRef.current,
       lines = L.layerGroup().addTo(map)
     const attribution =
-      route?.source && day.mode !== 'line'
-        ? escapeText(modeLabels[day.mode] + '路线 · ' + route.source)
+      route?.source && mode !== 'line'
+        ? escapeText('步行路线 · ' + route.source)
         : ''
     if (attribution) map.attributionControl.addAttribution(attribution)
     for (const leg of route?.legs || []) {
@@ -299,20 +270,20 @@ export default function TripMap({
         color: stroke,
         weight: 4.8,
         interactive: false,
-        dashArray: day.mode === 'line' ? '9 6' : undefined,
+        dashArray: mode === 'line' ? '9 6' : undefined,
       }).addTo(lines)
     }
     return () => {
       lines.remove()
       if (attribution) map.attributionControl.removeAttribution(attribution)
     }
-  }, [route, day.mode, stroke])
+  }, [route, mode, stroke])
 
   async function exportImage(download) {
     setExportError('')
     setExporting(true)
     try {
-      await download(mapRef.current, tileLayer.current, day, route, shops)
+      await download(mapRef.current, tileLayer.current, { ...day, mode }, route)
     } catch (error) {
       setExportError(
         error.name === 'SecurityError'
@@ -325,20 +296,17 @@ export default function TripMap({
   }
 
   return (
-    <section
-      className={'map-frame' + (picking ? ' picking' : '')}
-      aria-label="行程地图"
-    >
+    <section className="map-frame" aria-label="行程地图">
       <div className="map-canvas" ref={container} />
       <div className="mode-switch floating">
-        {Object.entries(modeIcons).map(([v, Icon]) => (
+        {modes.map(({ value, label, Icon }) => (
           <button
-            key={v}
-            aria-pressed={day.mode === v}
-            onClick={() => onMode(v)}
+            key={value}
+            aria-pressed={mode === value}
+            onClick={() => onMode(value)}
           >
             <Icon size={16} />
-            {modeLabels[v]}
+            {label}
           </button>
         ))}
         <label className="tile-picker" title="切换底图">
@@ -349,7 +317,7 @@ export default function TripMap({
             onChange={(e) => {
               setPreset(e.target.value)
               try {
-                localStorage.setItem(key + '.tile', e.target.value)
+                localStorage.setItem(tileKey, e.target.value)
               } catch {
                 /* Session preference still applies. */
               }
@@ -368,7 +336,7 @@ export default function TripMap({
         title="显示全程"
         aria-label="显示全程"
         onClick={() =>
-          fit(mapRef.current, [...day.points, ...(shops || [])], route?.legs)
+          fit(mapRef.current, day.points, route?.legs)
         }
       >
         <Maximize size={18} />
@@ -390,7 +358,7 @@ export default function TripMap({
           <Icon size={18} />
         </button>
       ))}
-      {needsCartoKey && !picking && (
+      {needsCartoKey && (
         <div className="carto-notice floating" role="status">
           Carto 需要 Key，当前显示 OpenStreetMap。请在 TILE_URL 中配置带 key
           参数的 Carto 地址。
@@ -401,14 +369,6 @@ export default function TripMap({
           {exportError}
           <button aria-label="关闭提示" onClick={() => setExportError('')}>
             <X size={14} />
-          </button>
-        </div>
-      )}
-      {picking && (
-        <div className="pick-tip floating">
-          点击地图选择地点
-          <button onClick={cancelPick} aria-label="取消选点">
-            <X size={16} />
           </button>
         </div>
       )}
@@ -440,12 +400,12 @@ export default function TripMap({
         {route ? (
           <>
             <span>
-              {day.mode === 'line' ? '直线总长' : modeLabels[day.mode] + '全程'}{' '}
+              {mode === 'line' ? '直线总长' : '步行路线总长'}{' '}
               <b>{distanceText(route.distance)}</b>
             </span>
-            {day.mode !== 'line' && Number.isFinite(route.duration) && (
+            {mode !== 'line' && Number.isFinite(route.duration) && (
               <span className="duration">
-                约 <b>{Math.round(route.duration / 60)}</b> 分钟
+                · 约 <b>{Math.round(route.duration / 60)}</b> 分钟
               </span>
             )}
             {route.source && <small>{route.source}</small>}
@@ -454,8 +414,8 @@ export default function TripMap({
           <span>
             {status ||
               (day.points.length < 2
-                ? '添加起点和途经点后绘制路线'
-                : '正在规划' + modeLabels[day.mode] + '路线…')}
+                ? '当天不足两个地点'
+                : '正在读取步行路线…')}
           </span>
         )}
         {status && day.points.length >= 2 && (
@@ -463,10 +423,7 @@ export default function TripMap({
             <button title="重新规划" aria-label="重新规划" onClick={onRetry}>
               <RefreshCw size={15} /> 重试
             </button>
-            {day.mode !== 'walk' && (
-              <button onClick={() => onMode('walk')}>改用步行</button>
-            )}
-            <button onClick={() => onMode('line')}>改用直线</button>
+            <span>可切换至直线箭头</span>
           </>
         )}
       </div>

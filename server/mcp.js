@@ -3,7 +3,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod'
 import tripSchema from '../schemas/trip.schema.json' with { type: 'json' }
-import { VALID_MODES } from '../shared/trip-schema.js'
+import { ROUTE_MODES } from '../shared/trip-schema.js'
 import { AmapError, configuredAmapKey } from './amap.js'
 import { loadEnv, readEnvValue } from './env.js'
 import { getWeather, nearbyPlaces, NEARBY_CATEGORIES, planRoute, searchPlaces } from './services.js'
@@ -58,8 +58,8 @@ export function createMcpServer(deps = {}) {
     if (sort === 'distance') places = places.toSorted((a, b) => a.distance - b.distance)
     return { ...data, places, mapUrl: mapUrl({ lon, lat, sort, ...options }) }
   })
-  tool('plan_route', '按访问顺序规划 WGS84 点位之间的步行、驾车、公交或直线路线，返回米数、秒数和轨迹。', {
-    points: z.array(z.object({ lon, lat })).min(2).max(80), mode: z.enum([...VALID_MODES, 'road']).optional(),
+  tool('plan_route', '用于核验步行、驾车/打车或公交的距离与耗时，便于将推荐交通方式写入每站的 transport 字段。按访问顺序传入 WGS84 点位，距离单位为米，耗时单位为秒。', {
+    points: z.array(z.object({ lon, lat })).min(2).max(80), mode: z.enum([...ROUTE_MODES, 'road']).optional(),
     city: city.optional(),
   }, ({ points, ...options }) => services.planRoute(points, options))
   tool('get_weather', '按城市名或行政区划代码查询高德天气预报。', { city }, ({ city }) => services.getWeather(city))

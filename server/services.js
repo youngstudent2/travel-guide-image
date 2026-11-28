@@ -1,7 +1,7 @@
 import { setTimeout as delay } from 'node:timers/promises'
 import { amapNearbyUrl } from '../shared/amap.js'
 import { coordinate, meters, orderedCoords } from '../shared/geo.js'
-import { normalizeMode, VALID_MODES } from '../shared/trip-schema.js'
+import { normalizeMode, ROUTE_MODES, VALID_MODES } from '../shared/trip-schema.js'
 import { AmapError, amapNearby, amapRoute, amapSearchPlaces, amapWeather, configuredAmapKey } from './amap.js'
 import { readEnvValue } from './env.js'
 
@@ -72,7 +72,7 @@ export async function walkRoute(coords) {
   })) }
 }
 
-export async function planRoute(points, { mode = 'walk', city } = {}) {
+export async function planMapRoute(points, { mode = 'walk' } = {}) {
   mode = normalizeMode(mode)
   if (!VALID_MODES.includes(mode)) throw Object.assign(new Error('请选择有效的路线模式。'), { status: 400 })
   if (mode === 'line') {
@@ -81,6 +81,13 @@ export async function planRoute(points, { mode = 'walk', city } = {}) {
     }))
     return { source: '直线估算', mode, distance: legs.reduce((sum, leg) => sum + leg.distance, 0), duration: 0, legs }
   }
+  return { source: 'OSRM', mode, ...await walkRoute(orderedCoords(points)) }
+}
+
+export async function planRoute(points, { mode = 'walk', city } = {}) {
+  if (mode === 'road') mode = 'walk'
+  if (!ROUTE_MODES.includes(mode)) throw Object.assign(new Error('请选择有效的路线模式。'), { status: 400 })
+  if (mode === 'line') return planMapRoute(points, { mode })
   if (configuredAmapKey()) {
     try {
       return { source: amapSource, mode, ...await amapRoute(points, mode, { city }) }
@@ -88,7 +95,7 @@ export async function planRoute(points, { mode = 'walk', city } = {}) {
       if (mode !== 'walk' || !canFallback(error)) throw error
     }
   } else if (mode !== 'walk') throw new AmapError('AMAP_KEY_REQUIRED')
-  return { source: 'OSRM', mode, ...await walkRoute(orderedCoords(points)) }
+  return planMapRoute(points, { mode })
 }
 
 const osmTags = {

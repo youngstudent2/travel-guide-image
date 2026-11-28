@@ -58,6 +58,8 @@ test('demo album includes field notes, highlighted stops, map links, navigation 
     assert.ok(html.includes(text), text)
   }
   assert.equal(html.split('class="stop highlight"').length - 1, 3)
+  const badges = Array.from(html.matchAll(/<span class="stop-transport">([^<]*)<\/span>/g), match => match[1])
+  assert.deepEqual(badges, ['建议步行 · 约 3 分钟', '建议步行 · 约 5 分钟', '建议沿堤步行 · 约 35 分钟'])
   assert.equal(html.split('href="https://www.amap.com/').length - 1, 4)
   assert.doesNotMatch(html, /<(?:script|img|link)\b[^>]*(?:src|href)=/i)
 })
@@ -67,25 +69,27 @@ test('escapes text and attributes in every rendering context, including SVG labe
   const escaped = '&lt;script&gt;alert(1)&lt;/script&gt;&quot; onmouseover=&quot;x &amp; &#39;'
   assert.equal(escapeHtml(attack), escaped)
   const day = { id: attack, title: attack, subtitle: attack, morningTitle: attack, morningNote: attack,
-    points: [{ ...stop, name: attack, address: attack, note: attack, budget: attack, time: '" onmouseover="x' }] }
+    points: [{ ...stop, name: attack, address: attack, note: attack, budget: attack, transport: attack, time: '" onmouseover="x' }] }
   const html = buildAlbumHtml({ id: 'escape', active: attack, title: attack, destination: attack,
     summary: attack, days: [day] }, { generatedAt: attack })
   assert.doesNotMatch(html, /<script>alert|\sonmouseover="|<\/script>"/i)
   assert.equal(html.match(/<script\b/gi).length, 1)
   assert.equal(html.match(/<\/script>/gi).length, 1)
   assert.ok(html.includes(`<h4>${escaped}</h4>`))
+  assert.ok(html.includes(`<span class="stop-transport">${escaped}</span>`))
   for (const cls of ['note', 'address']) assert.ok(html.includes(`<p class="${cls}">${escaped}</p>`))
   assert.ok(renderDayRouteSvg(day).includes(`<title>${escaped}</title>`))
 })
 
 test('multiple days get ordinal navigation, stable weekdays, cycling accents and schema defaults', () => {
-  const day = { date: '2026-11-28', mode: 'road', points: [] }
-  const days = Array.from({ length: 6 }, (_, i) => ({ ...day, id: 'custom-' + i }))
+  const days = ['walk', 'road', 'drive', 'transit', 'line', undefined].map((mode, i) =>
+    ({ date: '2026-11-28', mode, points: [], id: 'custom-' + i }))
   const html = buildAlbumHtml({ id: 'week', title: '六日行程', active: 'custom-4', days })
   assert.ok(html.includes('2026-11-28 周六'))
   assert.ok(html.includes('data-initial="day-5"'))
   assert.ok(html.includes('data-day="6" data-accent="1"'))
-  assert.ok(html.includes('步行路线'))
+  assert.deepEqual(Array.from(html.matchAll(/<span class="mode">([^<]*)<\/span>/g), match => match[1]),
+    ['步行路线', '步行路线', '步行路线', '步行路线', '直线串联', '步行路线'])
   assert.throws(() => buildAlbumHtml({ id: '../escape', title: '失败', days }), /trip.id/)
 })
 

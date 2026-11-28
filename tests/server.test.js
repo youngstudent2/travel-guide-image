@@ -8,14 +8,14 @@ import path from 'node:path'
 import { test } from 'node:test'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { amapCenter } from '../shared/amap.js'
-import { meters } from '../shared/geo.js'
+import { meters, orderedCoords } from '../shared/geo.js'
 import {
   AmapError, amapSearchPlaces, configuredAmapKey, nearbyWithClient, routeWithClient,
   searchPlacesWithClient, verifyAmapKey, weatherWithClient,
 } from '../server/amap.js'
 import { mapApi } from '../server/api.js'
 import { DEFAULT_ENV_PATH } from '../server/env.js'
-import { getWeather, nearbyPlaces, planRoute, searchPlaces } from '../server/services.js'
+import { getWeather, nearbyPlaces, planMapRoute, planRoute, searchPlaces } from '../server/services.js'
 import { createHttpServer } from '../server/start.js'
 import { deleteTrip, getTrip, listTrips, saveTrip } from '../server/trips.js'
 
@@ -223,6 +223,64 @@ test('Amap cache refreshes recency, evicts the 129th entry and expires at five m
   time += 300000
   await search(0)
   assert.equal(calls, 131)
+})
+
+test('the map requests one OSRM walking polyline per itinerary even with an Amap key', async t => {
+  env(t, 'AMAP_MAPS_API_KEY', 'fixture-map-only')
+  const amap = t.mock.method(Client.prototype, 'connect', async () => { throw new Error('unexpected Amap request') })
+  const points = [start, mid, end]
+  const paths = [
+    [[start.lon, start.lat], [mid.lon, start.lat], [mid.lon, mid.lat]],
+    [[mid.lon, mid.lat], [end.lon, mid.lat], [end.lon, end.lat]],
+  ]
+  const requests = []
+  const osrm = await listen(t, http.createServer((req, res) => {
+    requests.push(new URL(req.url, 'http://localhost'))
+    res.end(JSON.stringify({ code: 'Ok', routes: [{ distance: 300, duration: 180,
+      legs: paths.map(coordinates => ({ distance: 150, duration: 90, steps: [{ geometry: { type: 'LineString', coordinates } }] })),
+    }] }))
+  }))
+  env(t, 'WALK_ROUTE_URL', osrm + '/foot/')
+  const base = await listen(t, http.createServer(mapApi))
+  const coords = orderedCoords(points)
+  const expected = { source: 'OSRM', mode: 'walk', distance: 300, duration: 180,
+    legs: paths.map(path => ({ distance: 150, duration: 90, path })) }
+  for (const query of ['', '&mode=walk', '&mode=drive', '&mode=road', '&mode=transit']) {
+    const response = await fetch(base + '/api/route?coords=' + coords + query)
+    assert.equal(response.status, 200)
+    assert.deepEqual(await response.json(), expected)
+  }
+  assert.deepEqual(await planMapRoute(points), expected)
+  assert.equal((await planMapRoute(points, { mode: 'line' })).source, '直线估算')
+  assert.equal((await fetch(base + '/api/route?coords=' + coords + '&mode=fly')).status, 400)
+  assert.equal(amap.mock.callCount(), 0)
+  assert.equal(requests.length, 1)
+  assert.equal(requests[0].pathname, '/foot/' + coords)
+  assert.equal(requests[0].searchParams.get('geometries'), 'geojson')
+  assert.equal(requests[0].searchParams.get('steps'), 'true')
+})
+
+test('AI route planning retrieves Amap walking, taxi and transit estimates without polylines', async t => {
+  env(t, 'AMAP_MAPS_API_KEY', 'fixture-ai-routes')
+  t.mock.method(Client.prototype, 'connect', async () => {})
+  const calls = []
+  t.mock.method(Client.prototype, 'callTool', async ({ name, arguments: args }) => {
+    calls.push(name)
+    const estimate = { distance: '3100', duration: '780' }
+    if (name === 'maps_direction_transit_integrated') {
+      assert.equal(args.city, '杭州')
+      return ok({ transits: [estimate] })
+    }
+    return ok({ paths: [estimate] })
+  })
+  for (const mode of ['walk', 'drive', 'transit', 'road']) {
+    const route = await planRoute([start, end], { mode, city: '杭州' })
+    assert.equal(route.source, '高德地图 MCP')
+    assert.equal(route.mode, mode === 'road' ? 'walk' : mode)
+    assert.deepEqual([route.distance, route.duration], [3100, 780])
+  }
+  assert.equal((await planRoute([start, end], { mode: 'line' })).source, '直线估算')
+  assert.deepEqual(calls, ['maps_direction_walking', 'maps_direction_driving', 'maps_direction_transit_integrated'])
 })
 
 test('international search, walking and nearby fall back to the configured OSM endpoints', async t => {

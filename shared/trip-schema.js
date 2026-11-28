@@ -7,6 +7,7 @@ const day = schema.$defs.day.properties
 const point = schema.$defs.point.properties
 const safeId = new RegExp(trip.id.pattern)
 export const VALID_MODES = Object.freeze([...schema.$defs.mode.enum])
+export const ROUTE_MODES = Object.freeze(['walk', 'drive', 'transit', 'line'])
 export const VALID_CATEGORIES = Object.freeze([...point.category.enum])
 
 export function isValidTripId(id) {
@@ -20,7 +21,7 @@ export function slugifyTripId(text) {
 }
 
 export function normalizeMode(mode) {
-  return mode === undefined || mode === 'road' ? day.mode.default : mode
+  return mode === undefined || ['road', 'drive', 'transit'].includes(mode) ? day.mode.default : mode
 }
 
 function textField({ minLength = 0, maxLength, pattern, default: fallback }) {
@@ -44,6 +45,7 @@ const pointInput = z.object({
   lat: z.number(),
   time: textField(point.time),
   budget: textField(point.budget),
+  transport: textField(point.transport),
   note: textField(point.note),
   highlight: z.boolean().default(point.highlight.default),
   category: z.enum(VALID_CATEGORIES).default(point.category.default),

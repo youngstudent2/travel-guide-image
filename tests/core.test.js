@@ -11,7 +11,7 @@ import { layoutMapLabels } from '../shared/map-labels.js'
 import { routeArrows } from '../shared/route-arrows.js'
 import {
   isValidTripId, normalizeMode, normalizeTrip, slugifyTripId,
-  validateTrip, VALID_CATEGORIES, VALID_MODES,
+  validateTrip, ROUTE_MODES, VALID_CATEGORIES, VALID_MODES,
 } from '../shared/trip-schema.js'
 import { DEFAULT_ENV_PATH, loadEnv, parseDotEnv, readEnvValue } from '../server/env.js'
 
@@ -179,7 +179,7 @@ test('minimal trips acquire stable IDs and complete defaults without changing th
       id: 'day-1', date: '', title: '', subtitle: '', mode: 'walk', morningTitle: '', morningNote: '',
       points: [{
         id: 'day-1-p0', name: '湖边', ...start, address: '', time: '', budget: '',
-        note: '', highlight: false, category: 'other',
+        transport: '', note: '', highlight: false, category: 'other',
       }],
     }],
   })
@@ -190,13 +190,19 @@ test('minimal trips acquire stable IDs and complete defaults without changing th
 test('legacy mode, generated IDs and active-day fallback work across days', () => {
   const raw = minimal()
   raw.days[0].id = 'arrival'
-  raw.days[0].mode = 'road'
+  assert.deepEqual(VALID_MODES, ['walk', 'line'])
+  assert.deepEqual(VALID_MODES, schema.$defs.mode.enum)
+  assert.deepEqual(ROUTE_MODES, ['walk', 'drive', 'transit', 'line'])
+  for (const mode of [undefined, 'road', 'drive', 'transit']) {
+    raw.days[0].mode = mode
+    assert.equal(normalizeMode(mode), 'walk')
+    assert.ok(checkSchema(raw).valid)
+    assert.equal(normalizeTrip(raw).days[0].mode, 'walk')
+  }
+  assert.equal(normalizeMode('teleport'), 'teleport')
   raw.days.push({ points: [{ id: 'pier', name: '码头', ...start }] })
   raw.active = 'day-2'
-  assert.equal(checkSchema(raw).valid, true)
   const trip = normalizeTrip(raw)
-  assert.equal(normalizeMode('road'), 'walk')
-  assert.equal(trip.days[0].mode, 'walk')
   assert.equal(trip.days[0].points[0].id, 'arrival-p0')
   assert.equal(trip.days[1].points[0].id, 'pier')
   assert.equal(trip.active, 'day-2')
@@ -213,10 +219,10 @@ test('JSON Schema and runtime agree on required fields, bounds, types and enums'
   const day = raw.days[0], point = day.points[0]
   for (const [object, values] of [
     [raw, { version: 1.5, id: '../evil', title: '', destination: 'x'.repeat(81), summary: 'x'.repeat(401), active: null }],
-    [day, { id: 1, date: '2026-1-31', title: 'x'.repeat(121), subtitle: 'x'.repeat(201), mode: 'bike',
+    [day, { id: 1, date: '2026-1-31', title: 'x'.repeat(121), subtitle: 'x'.repeat(201), mode: 'teleport',
       morningTitle: 'x'.repeat(81), morningNote: 'x'.repeat(401) }],
     [point, { id: false, name: '', address: 'x'.repeat(401), lon: 181, lat: 85.05112879, time: 'x'.repeat(41),
-      budget: 'x'.repeat(81), note: 'x'.repeat(501), highlight: 1, category: 'restaurant' }],
+      budget: 'x'.repeat(81), transport: 'x'.repeat(81), note: 'x'.repeat(501), highlight: 1, category: 'restaurant' }],
   ]) {
     for (const [key, value] of Object.entries(values)) {
       const previous = object[key]
@@ -238,6 +244,10 @@ test('JSON Schema and runtime agree on required fields, bounds, types and enums'
     check(raw, true)
   }
   day.date = '2026-11-28'
+  point.transport = 5
+  check(raw, false)
+  point.transport = '🚕'.repeat(80)
+  assert.equal(normalizeTrip(raw).days[0].points[0].transport, point.transport)
   raw.title = '🌳'.repeat(120)
   point.lon = -180
   point.lat = -85.05112878

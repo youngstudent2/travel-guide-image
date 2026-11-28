@@ -60,6 +60,9 @@ test('all seven tools work over MCP, and an MCP save is immediately visible over
   const tools = (await client.listTools()).tools
   assert.deepEqual(tools.map(tool => tool.name).sort(), names)
   assert.ok(tools.find(t => t.name === 'save_trip').inputSchema.properties.trip.properties.days)
+  const routeTool = tools.find(t => t.name === 'plan_route')
+  assert.deepEqual(routeTool.inputSchema.properties.mode.enum, ['walk', 'drive', 'transit', 'line', 'road'])
+  assert.match(routeTool.description, /transport/)
   async function call(name, args = {}) {
     const reply = await client.callTool({ name, arguments: args })
     assert.ok(!reply.isError, reply.content[0].text)
@@ -74,9 +77,11 @@ test('all seven tools work over MCP, and an MCP save is immediately visible over
   assert.equal((await call('plan_route', { points: [first, last], mode: 'drive', city: '杭州' })).legs[0].distance, 900)
   assert.equal((await call('get_weather', { city: '杭州' })).city, '杭州')
   assert.deepEqual(await call('list_trips'), { trips: [] })
-  const input = { id: 'mcp-lake', title: '西湖', days: [{ mode: 'road', points: [poi] }] }
+  const transport = '建议打车 · 约 13 分钟'
+  const input = { id: 'mcp-lake', title: '西湖', days: [{ mode: 'drive', points: [poi, { name: '码头', ...last, transport }] }] }
   const saved = await call('save_trip', { trip: input })
   assert.equal(saved.trip.days[0].mode, 'walk')
+  assert.equal(saved.trip.days[0].points[1].transport, transport)
   assert.deepEqual(JSON.parse(await readFile(saved.filePath, 'utf8')), saved.trip)
   assert.equal(new URL(saved.previewUrl).searchParams.get('trip'), input.id)
   assert.equal(saved.albumCommand, 'npm run album -- trips/mcp-lake/trip.json')

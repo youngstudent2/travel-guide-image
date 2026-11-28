@@ -13,7 +13,7 @@
     "days": { "type": "array", "minItems": 1, "maxItems": 30, "items": { "$ref": "#/$defs/day" } }
   },
   "$defs": {
-    "mode": { "type": "string", "enum": ["walk", "drive", "transit", "line"] },
+    "mode": { "type": "string", "enum": ["walk", "line"] },
     "day": {
       "type": "object",
       "required": ["points"],
@@ -23,9 +23,9 @@
         "title": { "type": "string", "maxLength": 120, "default": "" },
         "subtitle": { "type": "string", "maxLength": 200, "default": "" },
         "mode": {
-          "anyOf": [{ "$ref": "#/$defs/mode" }, { "const": "road", "deprecated": true }],
+          "anyOf": [{ "$ref": "#/$defs/mode" }, { "enum": ["road", "drive", "transit"], "deprecated": true }],
           "default": "walk",
-          "description": "The legacy input road normalizes to walk."
+          "description": "Map display mode. Legacy road, drive and transit inputs normalize to walk."
         },
         "morningTitle": { "type": "string", "maxLength": 80, "default": "" },
         "morningNote": { "type": "string", "maxLength": 400, "default": "" },
@@ -43,6 +43,7 @@
         "lat": { "type": "number", "minimum": -85.05112878, "maximum": 85.05112878 },
         "time": { "type": "string", "maxLength": 40, "default": "" },
         "budget": { "type": "string", "maxLength": 80, "default": "" },
+        "transport": { "type": "string", "maxLength": 80, "default": "", "description": "从上一站到本站的推荐交通方式，例如「建议步行 · 约 5 分钟」或「建议打车 · 3.1 公里约 13 分钟」。" },
         "note": { "type": "string", "maxLength": 500, "default": "" },
         "highlight": { "type": "boolean", "default": false },
         "category": { "type": "string", "enum": ["hotel", "sight", "food", "cafe", "shop", "transit", "other"], "default": "other" }

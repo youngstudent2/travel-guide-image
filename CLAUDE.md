@@ -7,7 +7,9 @@
 | 任务 | 调用 |
 | --- | --- |
 | 查地点和周边 | `search_places` 逐一核对地名、分店与 WGS84 坐标。`nearby_shops` 从住宿或景区附近选店，评分缺失就写“暂无评分” |
-| 排日程 | `get_weather` 核对预报日期。`plan_route` 按访问顺序核对每段路程和用时 |
+| 排日程 | `get_weather` 核对预报日期。`plan_route` 按实际走法查 `walk`、`drive` 或 `transit`（公交传 `city`）。将建议方式和核实的耗时写入每个到达站的 `point.transport` |
 | 创建或修改 | `list_trips` 查 ID。`get_trip` 读取既有行程。`save_trip` 传入符合 [trip.schema.json](schemas/trip.schema.json) 的完整 `trip` 对象 |
 
-保存后向用户提供分日摘要和返回的 `previewUrl`。需要启动本地地图时用 `npm run open`。在仓库根目录执行保存结果里的 `albumCommand`（`npm run album -- trips/<id>/trip.json`），确认生成 `output/<id>/index.html` 后交付。改站后先重查相邻路段，再保存并重建图册。
+行程一律在对话中编排和修改。换站后重查相邻段，更新推荐交通，保留其余站点和日期。只读地图按 `day.mode` 显示步行路线（默认 `walk`，沿 OSRM 路网）或直线箭头（`line`）。保存后给出分日摘要和 `previewUrl`，已打开地图的用户点“刷新行程”即可查看。需要启动地图时用 `npm run open`。
+
+网页时间线、当日攻略长图和离线图册都会展示已填写的推荐交通。每次改稿后，在仓库根目录执行返回的 `albumCommand`（`npm run album -- trips/<id>/trip.json`），确认生成 `output/<id>/index.html` 后交付。

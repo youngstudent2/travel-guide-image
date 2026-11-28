@@ -1,7 +1,7 @@
 import { arrowGlyph, routeArrows } from '../shared/route-arrows.js'
 import { distinctMapPoints } from './MapNames.js'
 import { layoutMapLabels } from '../shared/map-labels.js'
-import { categoryLabels, distanceText, legLabel, modeLabels } from './model.js'
+import { categoryLabels, distanceText, legLabel } from './model.js'
 
 const SANS_FONT = '"Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif'
 const SERIF_FONT = '"Noto Serif SC", "Songti SC", "SimSun", Georgia, serif'
@@ -119,7 +119,7 @@ async function captureViewport(map, tileLayer) {
   return { size, bounds, tiles, filter: tileLayer.getContainer().style.filter || 'none' }
 }
 
-function drawViewport(ctx, map, { size, bounds, tiles, filter }, day, route, shops) {
+function drawViewport(ctx, map, { size, bounds, tiles, filter }, day, route) {
   ctx.save()
   ctx.beginPath()
   ctx.rect(0, 0, size.x, size.y)
@@ -158,20 +158,11 @@ function drawViewport(ctx, map, { size, bounds, tiles, filter }, day, route, sho
   }
 
   ctx.font = `600 12px ${SANS_FONT}`
-  const entries = [
-    ...day.points.map((point, i) => ({
-      point,
-      order: i,
-      kind: i === 0 ? 'start' : 'stop',
-      color: i === 0 ? '#182721' : day.mode === 'line' ? TERRACOTTA : PINE_GREEN,
-    })),
-    ...(shops || []).map((point) => ({
-      point,
-      order: null,
-      kind: 'shop',
-      color: '#945222',
-    })),
-  ]
+  const entries = day.points.map((point, i) => ({
+    point,
+    order: i,
+    color: i === 0 ? TERRACOTTA : day.mode === 'line' ? TERRACOTTA : PINE_GREEN,
+  }))
   const points = distinctMapPoints(entries)
     .map((entry) => {
       const { x, y } = pos([entry.point.lon, entry.point.lat])
@@ -223,21 +214,18 @@ function drawViewport(ctx, map, { size, bounds, tiles, filter }, day, route, sho
   }
 
   for (const p of points) {
-    const r = p.kind === 'shop' ? 4.5 : 8
     ctx.beginPath()
-    ctx.arc(p.x, p.y, r, 0, 2 * Math.PI)
+    ctx.arc(p.x, p.y, 8, 0, 2 * Math.PI)
     ctx.fillStyle = p.color
     ctx.fill()
     ctx.lineWidth = 2
     ctx.strokeStyle = '#fffdf8'
     ctx.stroke()
-    if (p.order != null) {
-      ctx.fillStyle = '#ffffff'
-      ctx.font = `700 9.5px ${SANS_FONT}`
-      ctx.textAlign = 'center'
-      ctx.textBaseline = 'middle'
-      ctx.fillText(p.kind === 'start' ? '起' : String(p.order), p.x, p.y + 0.5)
-    }
+    ctx.fillStyle = '#ffffff'
+    ctx.font = `700 9.5px ${SANS_FONT}`
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillText(p.order === 0 ? '起' : String(p.order), p.x, p.y + 0.5)
   }
 
   ctx.font = `600 12px ${SANS_FONT}`
@@ -272,7 +260,7 @@ async function savePng(canvas, filename) {
   setTimeout(() => URL.revokeObjectURL(url), 10000)
 }
 
-export async function downloadMapImage(map, tileLayer, day, route, shops) {
+export async function downloadMapImage(map, tileLayer, day, route) {
   const viewport = await captureViewport(map, tileLayer)
   const { size } = viewport
   const scale = EXPORT_WIDTH / size.x
@@ -283,12 +271,12 @@ export async function downloadMapImage(map, tileLayer, day, route, shops) {
   ctx.scale(scale, scale)
   ctx.fillStyle = '#fffdf8'
   ctx.fillRect(0, 0, size.x, size.y + 50)
-  drawViewport(ctx, map, viewport, day, route, shops)
+  drawViewport(ctx, map, viewport, day, route)
   ctx.textAlign = 'left'
   ctx.fillStyle = '#173e31'
   ctx.font = 'bold 15px "Microsoft YaHei", sans-serif'
   ctx.fillText(
-    [day.date, modeLabels[day.mode] + '路线']
+    [day.date, day.mode === 'line' ? '直线路线' : '步行路网']
       .filter(Boolean)
       .join(' · '),
     10,
@@ -305,7 +293,7 @@ export async function downloadMapImage(map, tileLayer, day, route, shops) {
   await savePng(canvas, (day.date || '当天') + '-行程地图.png')
 }
 
-export async function downloadGuideImage(map, tileLayer, day, route, shops) {
+export async function downloadGuideImage(map, tileLayer, day, route) {
   const viewport = await captureViewport(map, tileLayer)
   const { size } = viewport
   const W = 680
@@ -347,14 +335,18 @@ export async function downloadGuideImage(map, tileLayer, day, route, shops) {
     const titleLines = wrapText(mctx, pt.name, CONTENT_W - 88)
     mctx.font = `600 13px ${SANS_FONT}`
     const budgetLines = wrapText(mctx, [categoryLabels[pt.category], pt.budget].filter(Boolean).join(' · '), CONTENT_W)
+    const transportLines = pt.transport
+      ? wrapText(mctx, '交通建议：' + pt.transport, CONTENT_W - 24)
+      : []
+    const transportH = transportLines.length ? 18 + transportLines.length * 20 : 0
     const h =
       (isHighlight ? 22 : 18) +
       Math.max(timeLines.length, titleLines.length) * 26 + budgetLines.length * 19 + 2 +
       (addrLines.length ? addrLines.length * 19 + 4 : 0) +
       (noteLines.length ? noteLines.length * 20 + 6 : 0) +
-      legLines.length * 20 +
+      transportH + legLines.length * 20 +
       (isHighlight ? 22 : 18)
-    return { pt, idx, titleLines, timeLines, budgetLines, legLines, addrLines, noteLines, isHighlight, h }
+    return { transportLines, transportH, titleLines, timeLines, budgetLines, legLines, addrLines, noteLines, isHighlight, h }
   })
 
   const timelineH = stopBlocks.reduce((acc, b) => acc + b.h, 0)
@@ -363,7 +355,7 @@ export async function downloadGuideImage(map, tileLayer, day, route, shops) {
 
   const scale = EXPORT_WIDTH / W
   const canvas = document.createElement('canvas')
-  canvas.width = W * scale
+  canvas.width = EXPORT_WIDTH
   canvas.height = Math.round(totalH * scale)
   const ctx = canvas.getContext('2d')
   ctx.scale(scale, scale)
@@ -405,7 +397,7 @@ export async function downloadGuideImage(map, tileLayer, day, route, shops) {
   ctx.font = `500 12.5px ${SANS_FONT}`
   const metaRight = [
     year,
-    modeLabels[day.mode] + '路线',
+    day.mode === 'line' ? '直线路线' : '步行路网',
     `${day.points?.length || 0} 站`,
   ]
     .filter(Boolean)
@@ -435,7 +427,7 @@ export async function downloadGuideImage(map, tileLayer, day, route, shops) {
   ctx.save()
   ctx.translate(mapX, mapY)
   ctx.scale(mapFitScale, mapFitScale)
-  drawViewport(ctx, map, viewport, day, route, shops)
+  drawViewport(ctx, map, viewport, day, route)
   ctx.restore()
 
   // Crisp map frame
@@ -457,7 +449,7 @@ export async function downloadGuideImage(map, tileLayer, day, route, shops) {
   ctx.textAlign = 'left'
   ctx.fillStyle = '#384a41'
   ctx.font = `500 11.5px ${SANS_FONT}`
-  ctx.fillText(modeLabels[day.mode] + '路线', PAD + 28, legY + 0.5)
+  ctx.fillText(day.mode === 'line' ? '直线路线' : '步行路网', PAD + 28, legY + 0.5)
 
   ctx.textAlign = 'right'
   ctx.fillStyle = '#6c7a72'
@@ -525,10 +517,20 @@ export async function downloadGuideImage(map, tileLayer, day, route, shops) {
       }
     }
 
+    if (b.transportH) {
+      drawRoundedRect(ctx, PAD, y - 8, CONTENT_W, b.transportH - 8, 5)
+      ctx.fillStyle = b.isHighlight ? '#f3dfb9' : '#e4eee6'
+      ctx.fill()
+      ctx.fillStyle = DARK_PINE
+      ctx.font = `600 13px ${SANS_FONT}`
+      b.transportLines.forEach((line, i) => ctx.fillText(line, PAD + 12, y + 7 + i * 20))
+      y += b.transportH
+    }
+
     ctx.textAlign = 'left'
     if (b.addrLines.length) {
       ctx.fillStyle = b.isHighlight ? 'rgba(232, 241, 236, 0.85)' : '#3d4f46'
-      ctx.font = `500 13.5px ${SANS_FONT}`
+      ctx.font = `400 13.5px ${SANS_FONT}`
       b.addrLines.forEach((line) => {
         ctx.fillText(line, PAD, y)
         y += 19

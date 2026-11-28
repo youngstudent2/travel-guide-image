@@ -1,6 +1,6 @@
 # AI 旅行攻略工作流
 
-用户要的是一份能照着走的行程。用 `travel-guide-workflow` 查到地点、走法和耗时，再把决定写进同一份行程文件。各客户端共用以下五步。完整的成品结构可对照[杭州西湖示例](trips/hangzhou-westlake/trip.json)。
+所有新建和修改都在 AI 对话中完成。修改时用 `get_trip` 读取原稿，核验变动，再用 `save_trip` 保存完整行程到 `trips/<id>/trip.json`。用户在只读地图点“刷新行程”即可查看新版。各客户端共用以下五步。[杭州西湖示例](trips/hangzhou-westlake/trip.json)
 
 ## 1. 需求采集 · Trip brief
 
@@ -30,7 +30,8 @@
 
 - **逐段验路。** 按访问顺序给 `plan_route` 传 `points`（2–80 个 `{lon, lat}`）、`mode`（`walk`、`drive` 或 `transit`）。市内公交／地铁传所在 `city`。同方式可一次查整天。混合交通按方式分段查。逐对读取 `legs` 的 `distance`（米）和 `duration`（秒），换算成公里、分钟后再排时间。
 - **拿耗时检验节奏。** 两站间步行超过 3 km，或虽短却超出同行者上限，优先调序、替换就近一站、改乘车或拆天，然后重查。行程表另留游览、吃饭、候车和休息时间。只有一个点的日程没有站间路线。查路失败的路段要标待核。`line` 是直线示意，返回的零秒不能当交通耗时。
-- **写出一天的读法。** `title` 写当天去哪一带，`subtitle` 写取舍。`morningTitle` 和 `morningNote` 交代集合位置、第一段怎么走、出发前须确认什么。一天只存一个 `mode`。混合交通选主要方式供地图绘制，把分段实查的方式、里程和时间写进到达站的 `note`。交付时点明混合段。航班和跨城列车按用户票面或运营方时刻单独衔接。
+- **把走法写在到达站。** 每站的 `transport` 最多 80 字。根据该段实查结果简写，如“建议步行 · 约 5 分钟”“建议打车 · 3.1 公里约 13 分钟”或“建议地铁 1 号线 · 约 25 分钟”。公交线路名须有查询依据。首站写已知接驳或集合说明，如“酒店大堂集合”。航班和跨城列车按票面或运营方时刻单独衔接。
+- **选当天的地图视图。** `day.mode` 写 `"walk"`（默认，OSRM 沿街道绘制步行路线）或 `"line"`（按站序画直线箭头）。用户可在地图上临时切换，两种视图都保留已保存的推荐交通。用 `title`、`subtitle` 说明当天去哪一带及取舍，用 `morningTitle`、`morningNote` 交代出发提醒。
 - **让每站都能执行。** `time` 写建议到达时段，`budget` 交代人均估算或票价依据，`note` 写入口、预约、排队或备用走法。把当天最值得留时间的站设为 `highlight: true`。`category` 只取 `hotel`、`sight`、`food`、`cafe`、`shop`、`transit`、`other`，茶馆可用 `cafe`。不要把周边检索的中文类别直接填入行程。
 
 ## 4. 保存与交付 · Save and deliver
@@ -40,10 +41,10 @@
 3. 有终端时，在仓库根目录执行返回的 `albumCommand`，即 `npm run album -- trips/<id>/trip.json`（把 `<id>` 换成实际值）。检查输出的 `output/<id>/index.html` 能打开，首末日、站名、顺序和重点站齐全。HTML 可离线用手机阅读或打印，内嵌路线图按访问顺序直线连点。没有终端时，交付实际命令并标明图册待生成。
 4. **给用户三样东西。** 按天概括从哪到哪、为什么如此排，附最长步行段、预约或天气要点。给出 `previewUrl`（默认 `http://127.0.0.1:4178/?trip=<id>`）。给出已生成的图册路径。服务未启动时在仓库根目录运行 `npm run open`。在地图选中当天，点“显示全程”，等底图和多站路线加载完，再点“保存高清地图图片”或“保存当日攻略长图”，两种 PNG 均为 3400 px 宽。
 
-**客户端只有终端时**，用 `npm run dev` 启动本地服务，通过 [HTTP 接口](server/api.js) 执行同一套核验。地点查询用 `GET /api/search`（参数 `q`、`city`），周边用 `GET /api/nearby`（`lon`、`lat`、`category`、`radius`，需要时自行按返回的评分排序），天气用 `GET /api/weather`（`city`），路线用 `GET /api/route`（`coords` 为按序的 `lon,lat;lon,lat`，另传 `mode`、`city`）。查询参数做 URL 编码。`GET /api/trips/<id>` 读取原稿，`PUT /api/trips/<id>` 的 JSON 请求体直接传完整行程对象。读取保存结果的 `trip` 和 `path`，再按上文生成图册。
+**客户端只有终端时**，用 `npm run dev` 启动本地服务。查地点用 `GET /api/search`（`q`、`city`），查周边用 `GET /api/nearby`（`lon`、`lat`、`category`、`radius`），查天气用 `GET /api/weather`（`city`）。`GET /api/route` 是地图接口，传按序的 `coords=lon,lat;lon,lat` 和 `mode=walk` 或 `line`，查询参数做 URL 编码。驾车和公交耗时须另用 MCP `plan_route` 核验，无法核验时在建议中标待核。用 `GET /api/trips/<id>` 读原稿，用 `PUT /api/trips/<id>` 保存，JSON 请求体直接传完整行程。读取返回的 `trip` 和 `path`，再按上文生成图册。[本地 HTTP 接口](server/api.js)
 
 ## 5. 精准修改 · Revise a trip
 
 从 `get_trip` 开始，参数为 `{"tripId":"hangzhou-westlake"}`（示例）。基于返回的完整 `trip` 定位具体哪天、哪家店、哪一段。用户只给标题时，先用 `list_trips` 找 ID。换店、加站或加雨天备选时，重做地点核验。条件备选写进对应站的 `note`，以免晴天路线也绕去备选店。
 
-换店要重查“上一站 → 新店 → 下一站”。删站要查新接上的两站。改顺序则按新顺序重跑受影响的路线。用 `plan_route` 核算后调整后续时刻与回程余量。保留其余内容和已有标识，用同一行程 ID 调用 `save_trip` 保存完整对象，重跑图册命令，再交付修改前后的差异、受影响段的耗时和新版图册路径。
+换店要重查“上一站 → 新店 → 下一站”。删站要查新接上的两站。改顺序则按新顺序重跑受影响的路线。用 `plan_route` 核算后，更新各受影响到达站的 `transport`、后续时刻和回程余量。保留其余日期、站点和已有标识，同 ID 调用 `save_trip` 保存完整对象，重新生成离线图册。请用户点“刷新行程”，在时间线核对推荐交通，再导出新版当日攻略长图。交付变动摘要、地图链接和新版图册路径。

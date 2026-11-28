@@ -1,8 +1,7 @@
 import { coordinate } from '../shared/geo.js'
-import { VALID_MODES, normalizeMode } from '../shared/trip-schema.js'
 import { AmapError, configuredAmapKey } from './amap.js'
 import { loadEnv, readEnvValue } from './env.js'
-import { searchPlaces, nearbyPlaces, planRoute, getWeather, NEARBY_CATEGORIES } from './services.js'
+import { searchPlaces, nearbyPlaces, planMapRoute, getWeather, NEARBY_CATEGORIES } from './services.js'
 import { listTrips, getTrip, saveTrip, deleteTrip } from './trips.js'
 
 // Keep startup reads isolated so readEnvValue can pick up edits on disk.
@@ -87,9 +86,7 @@ export async function mapApi(req, res, next, options = {}) {
         const parts = (p.get('coords') || '').split(';')
         if (parts.length < 2 || parts.length > 80) invalid('路线支持 2 至 80 个有效点位。')
         const points = parts.map(pair => point(pair.split(',')))
-        const mode = normalizeMode(p.get('mode') ?? undefined)
-        if (!VALID_MODES.includes(mode)) invalid('请选择有效的路线模式。')
-        return respond(200, await planRoute(points, { mode, city: cityParam(p) }))
+        return respond(200, await planMapRoute(points, { mode: p.get('mode') ?? undefined }))
       }
       case '/api/nearby': {
         const center = point([p.get('lon'), p.get('lat')])

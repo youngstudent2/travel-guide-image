@@ -10,7 +10,7 @@ import { normalizeTrip } from '../shared/trip-schema.js'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const defaultOutput = join(root, 'output')
-const modes = { walk: '步行路线', drive: '驾车路线', transit: '公交路线', line: '直线串联' }
+const modes = { walk: '步行路线', line: '直线串联' }
 const categories = { hotel: '酒店', sight: '景点', food: '美食', cafe: '咖啡', shop: '购物', transit: '交通', other: '其他' }
 const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }
 
@@ -113,6 +113,7 @@ function renderStop(point, index, legDistance) {
     <div class="stop-meta"><span>${stepText(index)}</span>${point.time ? `<b>${escapeHtml(point.time)}</b>` : ''}
       <span class="category">${categories[point.category]}</span></div>
     <h4>${escapeHtml(point.name)}</h4>
+    ${point.transport.trim() ? `<span class="stop-transport">${escapeHtml(point.transport)}</span>` : ''}
     ${point.address ? `<p class="address">${escapeHtml(point.address)}</p>` : ''}
     ${point.note ? `<p class="note">${escapeHtml(point.note)}</p>` : ''}
     ${point.budget ? `<span class="budget">${escapeHtml(point.budget)}</span>` : ''}
@@ -212,11 +213,14 @@ figcaption span,.stop-meta,.stop-foot { font-size: .8rem; color: var(--muted) }
 .category { margin-left: auto; background: #ede9db; color: #435549 }
 .stop h4 { font-size: 1.5rem; line-height: 1.36; margin: 5px 0 }
 .address { color: var(--muted); font-size: .88rem }
+.stop-transport { display: inline-block; max-width: 100%; margin: 2px 0 6px; padding: 3px 10px; border-radius: 1em;
+  background: #e3eee6; color: #164d39; font-size: .85rem; font-weight: 600 }
 .budget { display: inline-block; max-width: 100%; margin-top: 8px; border: 1px solid currentColor; color: var(--ochre) }
 .stop-foot { justify-content: space-between; margin-top: 10px; border-top: 1px solid var(--rule); padding-top: 7px; gap: 2px 10px }
 .stop-foot a { margin-left: auto }
 .highlight { background: #143d32; color: #fcfaf4; border-color: #143d32; border-left-color: #df9e59 }
 .highlight .category { background: #284e41; color: #fcfaf4 }
+.highlight .stop-transport { background: #f2dab0; color: #573917 }
 .highlight .stop-meta,.highlight .address,.highlight .stop-foot { color: #d3dfd4 }
 .highlight a,.highlight .budget { color: #df9e59 }
 .highlight .stop-foot { border-color: #547367 }
