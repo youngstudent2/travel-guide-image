@@ -1,16 +1,19 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
-import { mapApi } from './server/api.js'
+
+const apiModule = new URL('./server/api.js', import.meta.url).href
 
 export default defineConfig({
   plugins: [
     react(),
     {
       name: 'travel-map-api',
-      configureServer(server) {
+      async configureServer(server) {
+        const { mapApi } = await import(apiModule)
         server.middlewares.use(mapApi)
       },
-      configurePreviewServer(server) {
+      async configurePreviewServer(server) {
+        const { mapApi } = await import(apiModule)
         server.middlewares.use(mapApi)
       },
     },

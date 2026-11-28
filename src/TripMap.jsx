@@ -9,15 +9,62 @@ import {
   Minus,
   Footprints,
   MoveUpRight,
-  Route,
+  Car,
+  TrainFront,
+  Layers,
   RefreshCw,
   X,
 } from 'lucide-react'
 import { arrowGlyph, routeArrows } from '../shared/route-arrows.js'
-import { distanceText } from './model'
-import { drawMapNames } from './MapNames.js'
+import { distanceText, key, modeLabels } from './model'
+import { distinctMapPoints, drawMapNames } from './MapNames.js'
 import { downloadMapImage, downloadGuideImage } from './exportMap.js'
 
+const modeIcons = {
+  walk: Footprints,
+  drive: Car,
+  transit: TrainFront,
+  line: MoveUpRight,
+}
+const osmUrl = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'
+const osmCredit =
+  '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>'
+const cartoCredit =
+  osmCredit + ' · © <a href="https://carto.com/attributions">CARTO</a>'
+const tilePresets = {
+  default: { label: '默认底图', url: osmUrl, credit: osmCredit },
+  osm: { label: 'OpenStreetMap 标准', url: osmUrl, credit: osmCredit },
+  grayscale: { label: 'OpenStreetMap 灰阶', url: osmUrl, credit: osmCredit, filter: 'grayscale(1)' },
+  voyager: {
+    label: 'Carto Voyager · 浅色',
+    url: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
+    credit: cartoCredit,
+  },
+  positron: {
+    label: 'Carto Positron · 极简',
+    url: 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',
+    credit: cartoCredit,
+  },
+}
+function cartoTileUrl(template) {
+  try {
+    const url = new URL(template)
+    if (
+      url.protocol === 'https:' &&
+      (url.hostname === 'basemaps.cartocdn.com' ||
+        url.hostname.endsWith('.basemaps.cartocdn.com'))
+    )
+      return url
+  } catch {
+    /* A custom template can also be relative. */
+  }
+  return null
+}
+function escapeText(value) {
+  const span = document.createElement('span')
+  span.textContent = value
+  return span.innerHTML
+}
 const pos = (p) => [p.lat, p.lon]
 function icon(content, type, size) {
   return L.divIcon({
@@ -45,13 +92,18 @@ function fit(map, places, legs = []) {
   })
 }
 
-function drawArrows(map, group, { paths, labels, stops }) {
+function drawArrows(map, group, { paths, labels, stops }, color) {
   group.clearLayers()
   const { x: width, y: height } = map.getSize()
   for (const arrow of routeArrows(paths, { labels, stops, width, height })) {
-    const html = '<svg viewBox="-12 -12 24 24" aria-hidden="true"><path d="' +
-      arrowGlyph + '" transform="rotate(' + arrow.angle +
-      ')" fill="#086047" stroke="white" stroke-width="2.3" stroke-linejoin="round" paint-order="stroke fill"/></svg>'
+    const html =
+      '<svg viewBox="-12 -12 24 24" aria-hidden="true"><path d="' +
+      arrowGlyph +
+      '" transform="rotate(' +
+      arrow.angle +
+      ')" fill="' +
+      color +
+      '" stroke="white" stroke-width="2.3" stroke-linejoin="round" paint-order="stroke fill"/></svg>'
     const loc = map.containerPointToLatLng([arrow.x, arrow.y])
     L.marker(loc, {
       icon: icon(html, 'arrow', Math.round(24 * arrow.scale)),
@@ -64,6 +116,7 @@ function drawArrows(map, group, { paths, labels, stops }) {
 
 export default function TripMap({
   day,
+  config,
   route,
   status,
   onMode,
@@ -85,6 +138,35 @@ export default function TripMap({
   const [exporting, setExporting] = useState(false)
   const [exportError, setExportError] = useState('')
   const tileLayer = useRef(null)
+  const [preset, setPreset] = useState(() => {
+    try {
+      const saved = localStorage.getItem(key + '.tile')
+      return Object.hasOwn(tilePresets, saved) ? saved : 'default'
+    } catch {
+      return 'default'
+    }
+  })
+  const tile = tilePresets[preset]
+  const template = (preset === 'default' && config?.tileUrl) || tile.url
+  const carto = cartoTileUrl(template)
+  // CARTO serves a successful PNG watermark for anonymous raster requests.
+  // Only reuse a public basemap key from a configured CARTO host.
+  const cartoKey = cartoTileUrl(config?.tileUrl)?.searchParams.get('key')
+  const needsCartoKey = carto && !cartoKey
+  let tileUrl = template
+  let credit =
+    preset === 'default' && config?.tileAttribution
+      ? escapeText(config.tileAttribution)
+      : tile.credit
+  if (needsCartoKey) {
+    tileUrl = osmUrl
+    credit = osmCredit
+  } else if (carto) {
+    if (preset !== 'default') tileUrl += '?key=' + encodeURIComponent(cartoKey)
+    credit = cartoCredit
+  }
+  const ModeIcon = modeIcons[day.mode]
+  const stroke = day.mode === 'line' ? '#a84b2a' : '#147759'
   const coordsKey = day.points.map((p) => p.lon + ',' + p.lat).join(';')
   useEffect(() => {
     const map = L.map(container.current, {
@@ -94,29 +176,6 @@ export default function TripMap({
       attributionControl: true,
     }).setView([30.251, 120.14], 14)
     map.attributionControl.setPrefix(false)
-    const tiles = L.tileLayer(
-      'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-      {
-        maxZoom: 19,
-        crossOrigin: true,
-        attribution:
-          '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a>',
-      },
-    ).addTo(map)
-    let successes = 0,
-      failures = 0
-    tiles
-      .on('loading', () => {
-        successes = failures = 0
-      })
-      .on('tileload', () => {
-        successes++
-      })
-      .on('tileerror', () => {
-        failures++
-      })
-      .on('load', () => setTilesFailed(failures > 0 && successes === 0))
-    tileLayer.current = tiles
     mapRef.current = map
     const observer = new ResizeObserver(() => map.invalidateSize())
     observer.observe(container.current)
@@ -133,6 +192,33 @@ export default function TripMap({
       mapRef.current = null
     }
   }, [])
+  useEffect(() => {
+    setTilesFailed(false)
+    let successes = 0,
+      failures = 0
+    const tiles = L.tileLayer(tileUrl, {
+      maxZoom: 19,
+      crossOrigin: true,
+      attribution: credit,
+    })
+      .on('loading', () => {
+        successes = failures = 0
+      })
+      .on('tileload', () => {
+        successes++
+      })
+      .on('tileerror', () => {
+        failures++
+      })
+      .on('load', () => setTilesFailed(failures > 0 && successes === 0))
+      .addTo(mapRef.current)
+    tiles.getContainer().style.filter = tile.filter || ''
+    tileLayer.current = tiles
+    return () => {
+      tiles.remove()
+      tiles.off()
+    }
+  }, [tileUrl, credit, tile.filter])
   useEffect(() => {
     fit(mapRef.current, day.points, latest.current.route?.legs)
   }, [coordsKey, day.id])
@@ -170,7 +256,7 @@ export default function TripMap({
         click: () => latest.current.onShop(point),
       })),
     ]
-    for (const { point, type, click } of entries) {
+    for (const { point, type, click } of distinctMapPoints(entries)) {
       L.marker(pos(point), {
         title: point.name,
         alt: point.name,
@@ -182,7 +268,7 @@ export default function TripMap({
     }
     const updateLabels = () => {
       const layout = drawMapNames(map, labels, entries, route?.legs || [])
-      drawArrows(map, arrows, layout)
+      drawArrows(map, arrows, layout, stroke)
     }
     updateLabels()
     map.on('zoomend moveend resize', updateLabels)
@@ -192,14 +278,15 @@ export default function TripMap({
       labels.remove()
       layer.remove()
     }
-  }, [day.points, selected, shops, route])
+  }, [day.points, selected, shops, route, stroke])
   useEffect(() => {
     const map = mapRef.current,
       lines = L.layerGroup().addTo(map)
     const attribution =
-      '<a href="https://routing.openstreetmap.de/" target="_blank" rel="noreferrer">步行路线 OSRM</a>'
-    if (route && day.mode === 'road')
-      map.attributionControl.addAttribution(attribution)
+      route?.source && day.mode !== 'line'
+        ? escapeText(modeLabels[day.mode] + '路线 · ' + route.source)
+        : ''
+    if (attribution) map.attributionControl.addAttribution(attribution)
     for (const leg of route?.legs || []) {
       const coords = leg.path.map(([x, y]) => [y, x])
       L.polyline(coords, {
@@ -209,7 +296,7 @@ export default function TripMap({
         interactive: false,
       }).addTo(lines)
       L.polyline(coords, {
-        color: '#147759',
+        color: stroke,
         weight: 4.8,
         interactive: false,
         dashArray: day.mode === 'line' ? '9 6' : undefined,
@@ -217,22 +304,15 @@ export default function TripMap({
     }
     return () => {
       lines.remove()
-      if (route && day.mode === 'road')
-        map.attributionControl.removeAttribution(attribution)
+      if (attribution) map.attributionControl.removeAttribution(attribution)
     }
-  }, [route, day.mode])
+  }, [route, day.mode, stroke])
 
   async function exportImage(download) {
     setExportError('')
     setExporting(true)
     try {
-      await download(
-        mapRef.current,
-        tileLayer.current,
-        day,
-        route,
-        shops,
-      )
+      await download(mapRef.current, tileLayer.current, day, route, shops)
     } catch (error) {
       setExportError(
         error.name === 'SecurityError'
@@ -251,19 +331,37 @@ export default function TripMap({
     >
       <div className="map-canvas" ref={container} />
       <div className="mode-switch floating">
-        {[
-          ['road', Route, '道路路线'],
-          ['line', MoveUpRight, '直线箭头'],
-        ].map(([v, Icon, label]) => (
+        {Object.entries(modeIcons).map(([v, Icon]) => (
           <button
             key={v}
             aria-pressed={day.mode === v}
             onClick={() => onMode(v)}
           >
             <Icon size={16} />
-            {label}
+            {modeLabels[v]}
           </button>
         ))}
+        <label className="tile-picker" title="切换底图">
+          <Layers size={16} aria-hidden="true" />
+          <select
+            aria-label="切换底图"
+            value={preset}
+            onChange={(e) => {
+              setPreset(e.target.value)
+              try {
+                localStorage.setItem(key + '.tile', e.target.value)
+              } catch {
+                /* Session preference still applies. */
+              }
+            }}
+          >
+            {Object.entries(tilePresets).map(([value, item]) => (
+              <option key={value} value={value}>
+                {item.label}
+              </option>
+            ))}
+          </select>
+        </label>
       </div>
       <button
         className="map-fit map-control floating"
@@ -284,12 +382,20 @@ export default function TripMap({
           className={className + ' map-control floating'}
           title={label}
           aria-label={label}
-          disabled={exporting || !day.points.length || (day.points.length > 1 && !route)}
+          disabled={
+            exporting || !day.points.length || (day.points.length > 1 && !route)
+          }
           onClick={() => exportImage(download)}
         >
           <Icon size={18} />
         </button>
       ))}
+      {needsCartoKey && !picking && (
+        <div className="carto-notice floating" role="status">
+          Carto 需要 Key，当前显示 OpenStreetMap。请在 TILE_URL 中配置带 key
+          参数的 Carto 地址。
+        </div>
+      )}
       {exportError && (
         <div className="map-export-error floating" role="alert">
           {exportError}
@@ -330,35 +436,38 @@ export default function TripMap({
         ))}
       </div>
       <div className="route-summary floating" role="status">
-        {day.mode === 'road' ? (
-          <Footprints size={19} />
-        ) : (
-          <MoveUpRight size={19} />
-        )}
+        <ModeIcon size={19} />
         {route ? (
           <>
             <span>
-              {day.mode === 'road' ? '步行全程' : '直线总长'}{' '}
+              {day.mode === 'line' ? '直线总长' : modeLabels[day.mode] + '全程'}{' '}
               <b>{distanceText(route.distance)}</b>
             </span>
-            {day.mode === 'road' && (
+            {day.mode !== 'line' && Number.isFinite(route.duration) && (
               <span className="duration">
                 约 <b>{Math.round(route.duration / 60)}</b> 分钟
               </span>
             )}
+            {route.source && <small>{route.source}</small>}
           </>
         ) : (
           <span>
             {status ||
               (day.points.length < 2
                 ? '添加起点和途经点后绘制路线'
-                : '正在规划步行路线…')}
+                : '正在规划' + modeLabels[day.mode] + '路线…')}
           </span>
         )}
         {status && day.points.length >= 2 && (
-          <button title="重新规划" aria-label="重新规划" onClick={onRetry}>
-            <RefreshCw size={15} />
-          </button>
+          <>
+            <button title="重新规划" aria-label="重新规划" onClick={onRetry}>
+              <RefreshCw size={15} /> 重试
+            </button>
+            {day.mode !== 'walk' && (
+              <button onClick={() => onMode('walk')}>改用步行</button>
+            )}
+            <button onClick={() => onMode('line')}>改用直线</button>
+          </>
         )}
       </div>
     </section>

@@ -6,8 +6,8 @@ export function distinctMapPoints(entries) {
   const unique = new Map()
   for (const entry of entries) {
     const { point } = entry
-    const name = point.name.replace(/ · (返回酒店|13:30 送机集合)$/, '')
-    const key = [name, point.lon, point.lat].join('|')
+    const name = point.name
+    const key = [point.lon.toFixed(5), point.lat.toFixed(5)].join('|')
     if (!unique.has(key)) unique.set(key, { ...entry, name })
   }
   return [...unique.values()]

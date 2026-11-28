@@ -7,7 +7,8 @@ import {
   Pencil,
   Plus,
   Store,
-  BedDouble,
+  Flag,
+  AlertCircle,
   CalendarDays,
   Ellipsis,
   ArrowUp,
@@ -19,14 +20,15 @@ import { orderedCoords, coordinate } from '../shared/geo'
 import {
   id,
   makeDay,
-  readPlan,
+  useTripBook,
+  legLabel,
+  nearbyCategories,
+  categoryLabels,
   straightRoute,
-  key,
-  distanceText,
   api,
 } from './model'
+import { slugifyTripId, validateTrip } from '../shared/trip-schema.js'
 import sample from './sample-route.json'
-import TripMap from './TripMap'
 import Nearby from './Nearby'
 import {
   AddPlaces,
@@ -38,25 +40,17 @@ import {
 } from './Dialogs'
 import './style.css'
 
-const routeCache = new Map([[sample.coords, sample.route]])
-function getBook() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(key + '.trips'))
-    if (
-      saved?.trips?.some((t) => t.id === saved.active) &&
-      saved.trips.every((t) => t.days?.some((d) => d.id === t.active))
-    )
-      return saved
-  } catch {}
-  const trip = { ...readPlan(), id: id() }
-  return { active: trip.id, trips: [trip] }
-}
+const TripMap = React.lazy(() => import('./TripMap'))
+const sampleKey = 'walk:' + sample.coords
+const routeCache = new Map([
+  [sampleKey, { ...sample.route, mode: 'walk', source: 'OSRM' }],
+])
 function linkQuery() {
   const p = new URLSearchParams(location.search)
   if (
     !p.has('lon') ||
     !p.has('lat') ||
-    !['美食', '咖啡', '购物'].includes(p.get('category'))
+    !Object.hasOwn(nearbyCategories, p.get('category'))
   )
     return null
   const lon = Number(p.get('lon')),
@@ -71,8 +65,16 @@ function linkQuery() {
     : null
 }
 function App() {
-  const [book, setBook] = useState(getBook),
-    [saved, setSaved] = useState(true)
+  const {
+    book,
+    changeBook,
+    status,
+    warning,
+    retry: retrySync,
+    canRetry,
+    detail,
+  } = useTripBook()
+  const [config, setConfig] = useState(null)
   const trip = book.trips.find((t) => t.id === book.active)
   const day = trip.days.find((d) => d.id === trip.active),
     dayIndex = trip.days.indexOf(day)
@@ -85,52 +87,81 @@ function App() {
   const [near, setNear] = useState(linkQuery),
     [shops, setShops] = useState(null),
     [shop, setShop] = useState(null)
-  const [road, setRoad] = useState(null),
+  const [routeState, setRouteState] = useState(null),
     [retry, setRetry] = useState(0)
   const side = useRef(null)
   useEffect(() => {
-    try {
-      localStorage.setItem(key + '.trips', JSON.stringify(book))
-      setSaved(true)
-    } catch {
-      setSaved(false)
-    }
-  }, [book])
+    const controller = new AbortController()
+    api('config', {}, controller.signal)
+      .then(setConfig)
+      .catch(() => {})
+    return () => controller.abort()
+  }, [])
   const coords = orderedCoords(day.points)
+  const routeKey = day.mode + ':' + coords
+  const city = trip.destination || ''
   const direct = useMemo(() => straightRoute(day.points), [day.points])
   useEffect(() => {
-    if (day.mode !== 'road' || day.points.length < 2 || routeCache.has(coords))
+    if (
+      day.mode === 'line' ||
+      day.points.length < 2 ||
+      routeCache.has(routeKey)
+    )
       return
     const controller = new AbortController()
-    setRoad(null)
-    api('route', { coords }, controller.signal)
+    setRouteState(null)
+    api('route', { coords, mode: day.mode, city }, controller.signal)
       .then((result) => {
         if (controller.signal.aborted) return
         if (routeCache.size >= 100)
-          routeCache.delete(routeCache.keys().next().value)
-        routeCache.set(coords, result)
-        setRoad({ coords, result })
+          routeCache.delete([...routeCache.keys()].find((k) => k !== sampleKey))
+        routeCache.set(routeKey, result)
+        setRouteState({ routeKey, result })
       })
       .catch((e) => {
-        if (!controller.signal.aborted) setRoad({ coords, error: e.message })
+        if (!controller.signal.aborted)
+          setRouteState({ routeKey, error: e.message })
       })
     return () => controller.abort()
-  }, [coords, day.mode, retry, day.points.length])
+  }, [coords, routeKey, city, day.mode, retry, day.points.length])
   const route =
     day.points.length < 2
       ? null
       : day.mode === 'line'
         ? direct
-        : routeCache.get(coords) ||
-          (road?.coords === coords ? road.result : null)
+        : routeCache.get(routeKey) ||
+          (routeState?.routeKey === routeKey ? routeState.result : null)
   const error =
-    day.mode === 'road' && !route && road?.coords === coords ? road.error : null
+    day.mode !== 'line' && !route && routeState?.routeKey === routeKey
+      ? routeState.error
+      : null
 
   const updateTrip = (fn) =>
-    setBook((b) => ({
-      ...b,
-      trips: b.trips.map((t) => (t.id === b.active ? fn(t) : t)),
-    }))
+    changeBook(
+      {
+        ...book,
+        trips: book.trips.map((t) => (t.id === trip.id ? fn(t) : t)),
+      },
+      trip.id,
+    )
+  function installTrip(t) {
+    changeBook(
+      {
+        ...book,
+        active: t.id,
+        trips: [...book.trips.filter((existing) => existing.id !== t.id), t],
+      },
+      t.id,
+    )
+    resetView()
+  }
+  function deleteTrip(tripId) {
+    const trips = book.trips.filter((t) => t.id !== tripId)
+    if (!trips.length) return
+    const active = book.active === tripId ? trips[0].id : book.active
+    changeBook({ ...book, active, trips }, tripId)
+    resetView()
+  }
   const updateDay = (fn) =>
     updateTrip((t) => ({
       ...t,
@@ -153,6 +184,11 @@ function App() {
   }
   function append(point) {
     const p = {
+      time: point.time || '',
+      budget: point.budget || '',
+      note: point.note || '',
+      category: point.category || 'other',
+      highlight: !!point.highlight,
       name: point.name,
       address: point.address || '',
       lon: point.lon,
@@ -210,9 +246,18 @@ function App() {
           <strong>行程地图</strong>
           <ChevronDown size={15} />
         </button>
-        <span className={'saved' + (saved ? '' : ' warning')}>
-          <CircleCheck size={16} />
-          {saved ? '本机已保存' : '保存失败，请检查浏览器空间'}
+        <span
+          className={'saved' + (warning ? ' warning' : '')}
+          role="status"
+          title={detail}
+        >
+          {warning ? <AlertCircle size={16} /> : <CircleCheck size={16} />}
+          {status}
+          {canRetry && (
+            <button onClick={retrySync} aria-label="重试文件同步">
+              重试
+            </button>
+          )}
         </span>
       </header>
       <main>
@@ -254,18 +299,23 @@ function App() {
                     第 {i + 1} 天
                   </button>
                 ))}
-                <button className="add-day" onClick={() => setDialog('addDay')}>
+                <button
+                  disabled={trip.days.length >= 30}
+                  className="add-day"
+                  onClick={() => setDialog('addDay')}
+                >
                   <Plus size={15} />
                   新增一天
                 </button>
               </div>
               <div className="section-head">
-                <h2>行程点位</h2>
+                <h2>{day.title || '行程点位'}</h2>
                 <button className="day-date" onClick={() => setDialog('date')}>
                   <CalendarDays size={14} />
-                  {day.date || '设置日期'}
+                  {day.date || '设置日期 / 当日信息'}
                 </button>
               </div>
+              {day.morningNote && <p className="day-note">{day.morningNote}</p>}
               <ol className="timeline">
                 {day.points.map((p, i) => (
                   <li key={p.id}>
@@ -274,7 +324,7 @@ function App() {
                       title={'定位：' + p.name}
                       onClick={() => activatePlace(p)}
                     >
-                      {i === 0 ? <BedDouble size={16} /> : i + 1}
+                      {i === 0 ? <Flag size={15} /> : i + 1}
                     </button>
                     <div className="point-body">
                       <button
@@ -285,20 +335,24 @@ function App() {
                       >
                         {p.name}
                       </button>
+                      <div className="stop-meta">
+                        {p.time && <b>{p.time}</b>}
+                        {p.category && p.category !== 'other' && (
+                          <span>{categoryLabels[p.category]}</span>
+                        )}
+                        {p.budget && <span>{p.budget}</span>}
+                      </div>
                       <small>
                         {i === 0
                           ? '起点' + (p.address ? ' · ' + p.address : '')
                           : p.address || '行程途经点'}
                       </small>
+                      {p.note && <p className="stop-note">{p.note}</p>}
                       {i > 0 && route?.legs[i - 1] && (
                         <span className="leg-detail">
-                          {day.mode === 'road' ? '步行' : '直线'}{' '}
-                          {distanceText(route.legs[i - 1].distance)}
-                          {day.mode === 'road'
-                            ? ' · 约 ' +
-                              Math.round(route.legs[i - 1].duration / 60) +
-                              ' 分钟'
-                            : ''}
+                          {legLabel(day.mode, route.legs[i - 1])}
+                          {route.legs[i - 1].summary &&
+                            ' · ' + route.legs[i - 1].summary}
                         </span>
                       )}
                     </div>
@@ -365,7 +419,11 @@ function App() {
                 </p>
               )}
               <div className="main-actions">
-                <button className="primary" onClick={() => setDialog('add')}>
+                <button
+                  className="primary"
+                  disabled={day.points.length >= 80}
+                  onClick={() => setDialog('add')}
+                >
                   <Plus size={18} />
                   {day.points.length ? '添加地点' : '添加起点'}
                 </button>
@@ -388,35 +446,42 @@ function App() {
             </>
           )}
         </aside>
-        <TripMap
-          day={day}
-          route={route}
-          status={error}
-          onRetry={() => setRetry((n) => n + 1)}
-          onMode={(mode) => updateDay((d) => ({ ...d, mode }))}
-          onPick={picked}
-          picking={!!picking}
-          cancelPick={() => {
-            setPicking(null)
-            if (picking.id || picking.name) {
-              setEdit(picking)
-              setDialog('edit')
-            } else setDialog('add')
-          }}
-          onSelect={(p) => {
-            setSelected(p.id)
-            if (near) leaveNearby()
-          }}
-          selected={selected}
-          shops={shops}
-          onShop={focusedShop}
-          focus={focus}
-        />
+        <React.Suspense
+          fallback={<section className="map-frame" aria-label="地图加载中" />}
+        >
+          <TripMap
+            config={config}
+            day={day}
+            route={route}
+            status={error}
+            onRetry={() => setRetry((n) => n + 1)}
+            onMode={(mode) => updateDay((d) => ({ ...d, mode }))}
+            onPick={picked}
+            picking={!!picking}
+            cancelPick={() => {
+              setPicking(null)
+              if (picking.id || picking.name) {
+                setEdit(picking)
+                setDialog('edit')
+              } else setDialog('add')
+            }}
+            onSelect={(p) => {
+              setSelected(p.id)
+              if (near) leaveNearby()
+            }}
+            selected={selected}
+            shops={shops}
+            onShop={focusedShop}
+            focus={focus}
+          />
+        </React.Suspense>
       </main>
       {dialog === 'add' && (
         <AddPlaces
           isStart={!day.points.length}
           onClose={close}
+          city={city}
+          remaining={80 - day.points.length}
           center={day.points.at(-1)}
           onAdd={append}
           onMap={() => startPick()}
@@ -473,16 +538,20 @@ function App() {
           day={day}
           add={dialog === 'addDay'}
           onClose={close}
-          onSave={(date, reuse) => {
-            if (dialog === 'date') updateDay((d) => ({ ...d, date }))
+          onSave={(fields, reuse) => {
+            if (dialog === 'date') updateDay((d) => ({ ...d, ...fields }))
             else {
               const d = makeDay(
                 reuse && day.points.length
                   ? [{ ...day.points[0], id: id() }]
                   : [],
-                date,
+                fields.date,
               )
-              updateTrip((t) => ({ ...t, days: [...t.days, d], active: d.id }))
+              updateTrip((t) => ({
+                ...t,
+                days: [...t.days, { ...d, ...fields }],
+                active: d.id,
+              }))
               resetView()
             }
             close()
@@ -493,13 +562,24 @@ function App() {
         <TripName
           current={dialog === 'rename' ? trip.title : ''}
           onClose={close}
-          onSave={(title) => {
-            if (dialog === 'rename') updateTrip((t) => ({ ...t, title }))
+          destination={dialog === 'rename' ? city : ''}
+          onSave={(title, destination) => {
+            if (dialog === 'rename')
+              updateTrip((t) => ({ ...t, title, destination }))
             else {
-              const d = makeDay(),
-                t = { id: id(), title, active: d.id, days: [d] }
-              setBook((b) => ({ active: t.id, trips: [...b.trips, t] }))
-              resetView()
+              const d = makeDay()
+              let slug = slugifyTripId(title)
+              if (book.trips.some((t) => t.id === slug))
+                slug = slug.slice(0, 54) + '-' + id().slice(0, 8)
+              installTrip(
+                validateTrip({
+                  id: slug,
+                  title,
+                  destination,
+                  active: d.id,
+                  days: [d],
+                }).trip,
+              )
             }
             close()
           }}
@@ -508,10 +588,14 @@ function App() {
       {dialog === 'trips' && (
         <TripList
           trips={book.trips}
+          active={trip}
+          config={config}
+          onImport={installTrip}
+          onDelete={deleteTrip}
           onClose={close}
           onCreate={() => setDialog('create')}
           onSelect={(active) => {
-            setBook((b) => ({ ...b, active }))
+            changeBook({ ...book, active })
             resetView()
           }}
         />

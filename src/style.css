@@ -1195,3 +1195,82 @@ dialog p,
     scroll-margin-top: 6px;
   }
 }
+
+.saved button {
+  padding: 0 3px;
+  color: var(--green);
+  text-decoration: underline;
+}
+.section-head { align-items: flex-start; gap: 10px; }
+.section-head h2, .point-body, .trip-row b, .day-note, .route-summary, .import-error {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.day-date { flex-shrink: 0; }
+.day-note {
+  margin: 0 0 14px;
+  padding: 8px 12px;
+  border-left: 2px solid var(--terracotta);
+  background: var(--hover);
+  color: var(--ink-secondary);
+  font: 13px/1.65 var(--font-sans);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.stop-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 8px;
+  color: var(--ochre);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.stop-meta:not(:empty) { margin: 2px 0 4px; }
+.stop-meta > * { max-width: 100%; }
+.stop-note { margin-top: 5px; font-size: 13px; line-height: 1.6; white-space: pre-line; }
+.categories { flex-wrap: wrap; }
+.categories button { flex: 1 0 26%; }
+.tile-picker {
+  display: grid;
+  position: relative;
+  place-items: center;
+  width: 34px;
+  margin: 0;
+  color: var(--green);
+  border-left: 1px solid var(--line);
+}
+.tile-picker:focus-within { outline: 2px solid var(--focus); }
+.tile-picker select { position: absolute; inset: 0; height: 100%; opacity: 0; cursor: pointer; }
+.trip-row { display: flex; align-items: center; }
+.trip-row .result { min-width: 0; }
+.trip-row [aria-current='true'] { background: var(--active-tint); }
+.trip-row em, .config-status {
+  background: var(--hover);
+  border-radius: 4px;
+  color: var(--ink-secondary);
+}
+.trip-row em { padding: 1px 6px; margin-left: 4px; font-style: normal; }
+.config-status { padding: 7px 10px; margin-bottom: 10px; }
+.json-actions button { padding-inline: 6px; font-size: 13px; }
+input[hidden] { display: none; }
+.import-error { color: var(--terracotta); margin-top: 10px; white-space: pre-line; }
+@media (max-width: 420px) {
+  .mode-switch { gap: 1px; }
+  .mode-switch button { gap: 3px; padding-inline: 6px; }
+  .tile-picker { width: 28px; }
+}
+
+.carto-notice {
+  top: 72px;
+  left: 18px;
+  max-width: min(300px, calc(100% - 85px));
+  padding: 7px 10px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--ink-secondary);
+}
+@media (max-width: 720px) {
+  .carto-notice { top: 55px; left: 10px; }
+}

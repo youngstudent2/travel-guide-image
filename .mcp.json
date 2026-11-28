@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "travel-guide-workflow": {
+      "command": "node",
+      "args": ["server/mcp.js"]
+    }
+  }
+}

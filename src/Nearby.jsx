@@ -7,7 +7,7 @@ import {
   Search,
   Star,
 } from 'lucide-react'
-import { api, distanceText } from './model'
+import { api, distanceText, nearbyCategories } from './model'
 import { amapNearbyUrl } from '../shared/amap.js'
 
 export default function Nearby({
@@ -22,6 +22,7 @@ export default function Nearby({
 }) {
   const [anchor, setAnchor] = useState(initial?.point || day.points[0])
   const [category, setCategory] = useState(initial?.category || '美食')
+  const [radius, setRadius] = useState(1500)
   const [attempt, setAttempt] = useState(0),
     [data, setData] = useState(null),
     [error, setError] = useState(''),
@@ -39,7 +40,7 @@ export default function Nearby({
     if (!anchor) return
     api(
       'nearby',
-      { lon: anchor.lon, lat: anchor.lat, category, keyword },
+      { lon: anchor.lon, lat: anchor.lat, category, keyword, radius },
       request.signal,
     )
       .then((result) => {
@@ -52,7 +53,7 @@ export default function Nearby({
         if (!request.signal.aborted) setError(e.message)
       })
     return () => request.abort()
-  }, [anchor, category, keyword, attempt, onResults])
+  }, [anchor, category, keyword, radius, attempt, onResults])
   const rows = (data?.places || []).map((p, i) => ({ ...p, number: i + 1 }))
   if (sort === 'rating')
     rows.sort(
@@ -88,8 +89,13 @@ export default function Nearby({
           ))}
         </select>
       </label>
+      <label className="sort-label">搜索范围
+        <select value={radius} onChange={e => setRadius(Number(e.target.value))}>
+          {[1000, 1500, 3000].map(r => <option key={r} value={r}>{r / 1000} 公里</option>)}
+        </select>
+      </label>
       <div className="categories">
-        {['美食', '咖啡', '购物'].map((c) => (
+        {Object.keys(nearbyCategories).map((c) => (
           <button
             aria-pressed={category === c}
             key={c}
@@ -135,7 +141,7 @@ export default function Nearby({
         <>
           <div className="near-source">
             <MapPin size={14} />
-            1.5 公里内 · {data.source}
+            {(data.radius || radius) / 1000} 公里内 · {data.source}
           </div>
           <label className="sort-label">
             排序
@@ -192,7 +198,8 @@ export default function Nearby({
             </button>
             <button
               className="icon"
-              onClick={() => onAdd(p)}
+              disabled={day.points.length >= 80}
+              onClick={() => onAdd({ ...p, category: nearbyCategories[category] })}
               title={'加入行程：' + p.name}
               aria-label={'加入行程：' + p.name}
             >
