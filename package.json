@@ -15,6 +15,7 @@
     "setup": "node scripts/setup.js",
     "doctor": "node scripts/doctor.js",
     "album": "node scripts/build-album.js",
+    "render": "node scripts/render-guide.js",
     "test": "node --test tests/*.test.js",
     "test:e2e": "playwright test"
   },

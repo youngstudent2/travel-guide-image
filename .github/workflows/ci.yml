@@ -19,8 +19,11 @@ jobs:
       - run: node --test tests/core.test.js tests/server.test.js tests/mcp.test.js tests/album.test.js tests/scripts.test.js
       - run: npm run build
       - run: npm run album -- --all
+      - run: npm run render -- trips/hangzhou-westlake/trip.json --html-only
       - run: node scripts/doctor.js --offline
       - if: matrix.node == '22'
         run: npx playwright install --with-deps chromium
+      - if: matrix.node == '22'
+        run: node --test tests/render.test.js
       - if: matrix.node == '22'
         run: npx playwright test

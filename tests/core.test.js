@@ -201,10 +201,10 @@ test('minimal trips acquire stable IDs and complete defaults without changing th
   assert.deepEqual(normalized, {
     version: 1, id: 'lake', title: '西湖', destination: '', summary: '', active: 'day-1',
     days: [{
-      id: 'day-1', date: '', title: '', subtitle: '', mode: 'walk', morningTitle: '', morningNote: '',
+      id: 'day-1', date: '', title: '', subtitle: '', mode: 'walk', morningTitle: '', morningNote: '', cards: [],
       points: [{
         id: 'day-1-p0', name: '湖边', ...start, address: '', time: '', budget: '',
-        transport: '', note: '', highlight: false, category: 'other',
+        transport: '', note: '', highlight: false, category: 'other', shortName: '', rating: null,
       }],
     }],
   })
@@ -301,11 +301,110 @@ test('validation reports all offending paths and normalization throws the same f
   assert.throws(() => normalizeTrip(raw), { message: result.errors.join('\n') })
 })
 
+test('card days flatten only shared boundaries and preserve both editorial and explicit flat stops', () => {
+  const trip = minimal()
+  const stop = trip.days[0].points[0]
+  const pier = { ...stop, name: '码头', lon: 121, rating: 4.8, shortName: '渡口' }
+  const joint = { ...pier, name: '上船', lon: 121.000004 }
+  const photo = { url: 'assets/西湖 春景.jpg' }
+  const morning = { period: '早市', intro: '沿湖吃早餐。', photos: [photo], mode: 'road', points: [stop, pier] }
+  const evening = { id: 'ferry', points: [joint, joint, { ...stop, id: 'return' }],
+    mode: 'line', mapSummary: '乘船', mapCaption: '末班船前抵达。', notes: ['上船前买票。'] }
+  for (const flat of [{}, { points: [] }]) {
+    trip.days = [{ ...flat, cards: [morning, evening, {}] }]
+    const original = structuredClone(trip)
+    assert.ok(checkSchema(trip).valid)
+    const normalized = normalizeTrip(trip)
+    const [day] = normalized.days
+    assert.deepEqual(day.points.map(p => p.id), ['day-1-c1-p0', 'day-1-c1-p1', 'ferry-p1', 'return'])
+    assert.deepEqual(day.cards[1].points.map(p => p.id), ['ferry-p0', 'ferry-p1', 'return'])
+    assert.deepEqual(day.cards[0].photos, [{ ...photo, caption: '', position: '50% 50%', credit: '' }])
+    assert.equal(day.cards[0].mode, 'walk')
+    assert.equal(day.cards[1].mode, 'line')
+    assert.equal(day.points[1].shortName, '渡口')
+    assert.equal(day.points[1].rating, 4.8)
+    assert.deepEqual(day.cards[2], { id: 'day-1-c3', title: '', period: '', intro: '', photos: [],
+      mapSummary: '', mapCaption: '', notes: [], mode: 'walk', points: [] })
+    assert.deepEqual(normalizeTrip(normalized), normalized)
+    assert.deepEqual(trip, original)
+  }
+  trip.days[0].points = [stop]
+  const [day] = normalizeTrip(trip).days
+  assert.deepEqual(day.points.map(p => p.id), ['day-1-p0'])
+  assert.equal(day.cards[1].points.length, 3)
+})
+
+test('card field bounds and safe photo locations agree with JSON Schema', () => {
+  const trip = minimal()
+  const point = trip.days[0].points[0]
+  const photo = { url: 'assets/lake.jpg', position: '50% 45%' }
+  const card = { points: [point], photos: [photo] }
+  const day = { cards: [card] }
+  trip.days = [day]
+  function check(valid, label) {
+    assert.equal(checkSchema(trip).valid, valid, 'schema: ' + label)
+    assert.equal(validateTrip(trip).ok, valid, 'runtime: ' + label)
+  }
+  for (const [object, fields] of [
+    [day, { cards: Array(9).fill({}) }],
+    [card, { id: 5, period: 'x'.repeat(61), title: 'x'.repeat(121), intro: 'x'.repeat(401),
+      photos: [photo, photo, photo], notes: Array(7).fill(''), mapSummary: 'x'.repeat(121),
+      mapCaption: 'x'.repeat(241), mode: 'taxi', points: Array(31).fill(point) }],
+    [photo, { caption: 'x'.repeat(81), credit: 'x'.repeat(161), position: 'x'.repeat(31) }],
+    [point, { shortName: 'x'.repeat(41), rating: '5' }],
+  ]) {
+    for (const [key, value] of Object.entries(fields)) {
+      const old = object[key]
+      object[key] = value
+      check(false, key)
+      if (old === undefined) delete object[key]
+      else object[key] = old
+    }
+  }
+  for (const url of [undefined, '', 'file:///C:/foo', '//evil.example/a', 'javascript:alert(1)', 'https://',
+    'trips/../.env', 'assets/nested/../../pic', 'assets/%2e%2e/pic', 'assets/..\\pic',
+    'assets/', '/assets/lake.jpg', 'assets/..%20/private', 'https://user@/pic', 'https://example.org:99999/pic',
+    'https://example.org/%xx', 'https://example.org/' + 'x'.repeat(481)]) {
+    photo.url = url
+    check(false, String(url))
+  }
+  for (const url of ['https://example.org/a?size=1200', 'http://example.org/a', 'trips/lake/照片.jpg',
+    'assets/lake%20view.png', 'https://example.org/%E6%B9%96.jpg', 'assets/a.png']) {
+    photo.url = url
+    check(true, url)
+  }
+  for (const value of [-0.01, 0, 5, 5.01, null]) {
+    point.rating = value
+    check(value === null || (value >= 0 && value <= 5), 'rating')
+  }
+  card.notes = ['🌳'.repeat(321)]
+  check(false, 'long note')
+  card.notes = ['🌳'.repeat(320)]
+  for (const mode of ['drive', 'transit', 'road']) {
+    card.mode = mode
+    check(true, mode)
+    assert.equal(normalizeTrip(trip).days[0].cards[0].mode, 'walk')
+  }
+})
+
+test('a maximum-size card day round-trips with all 240 flat stops', () => {
+  const trip = minimal()
+  trip.days = [{ cards: Array.from({ length: 8 }, (_, c) => ({
+    points: Array.from({ length: 30 }, (_, p) => ({ name: '站', lon: c, lat: p })),
+  })) }]
+  const normalized = normalizeTrip(trip)
+  assert.equal(normalized.days[0].points.length, 240)
+  assert.ok(checkSchema(normalized).valid)
+  assert.deepEqual(normalizeTrip(normalized), normalized)
+})
+
 test('West Lake demo validates and selects the bundled walking route in stop order', () => {
   const demo = readJson('../trips/hangzhou-westlake/trip.json')
   const sample = readJson('../src/sample-route.json')
   assert.equal(checkSchema(demo).valid, true)
-  assert.deepEqual(validateTrip(demo), { ok: true, trip: demo })
+  const normalized = normalizeTrip(demo)
+  assert.deepEqual(normalized, { ...demo, days: demo.days.map(day => ({ ...day, cards: [],
+    points: day.points.map(point => ({ ...point, shortName: '', rating: null })) })) })
   assert.equal(demo.id, 'hangzhou-westlake')
   assert.equal(demo.days.length, 1)
   const [day] = demo.days

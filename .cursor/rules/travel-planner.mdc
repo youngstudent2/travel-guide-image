@@ -1,13 +1,13 @@
 ---
-description: "在本仓库规划、核验和修改旅行攻略，生成互动地图与分日图册"
+description: "核验旅行路线并按时段编写杂志卡，直接交付每日攻略长图和离线图册"
 alwaysApply: true
 ---
 
-所有旅行攻略的编排与修改都在 AI 对话中完成，遵循仓库根目录的 `WORKFLOW.md`，使用 `travel-guide-workflow` MCP。
+按仓库根目录的 `WORKFLOW.md` 执行。使用 `travel-guide-workflow` MCP 在对话中完成规划和修改。
 
-- 已知信息足够就开始。优先确认影响路线的日期、住宿、同行者、交通、饮食、预算及步行上限。
-- 每个正式站点用 `search_places` 匹配城市、地址和 WGS84 坐标。用 `nearby_shops` 从酒店或景区找餐饮。严禁猜坐标、地址或评分。`rating: null` 标“暂无评分”。
-- 用 `get_weather` 核对日期覆盖，按片区分天。用 `plan_route` 按实际走法查 `walk`、`drive` 或 `transit`（公交传 `city`）。过长步行段重排、改交通或拆天，将核实的方式与耗时写入每个到达站的 `point.transport`。
-- 只读地图按 `day.mode` 显示步行路线（默认 `walk`，OSRM 路网）或直线箭头（`line`）。保存后请用户点“刷新行程”。网页时间线、当日攻略长图与离线图册均显示已填写的推荐交通。
-- 用 `list_trips` 查 ID，修改前用 `get_trip` 读取整份行程。按 `schemas/trip.schema.json` 填写日程与站点，再用 `save_trip` 保存完整对象到 `trips/<id>/trip.json`。新 ID 用小写 ASCII slug，点位统一用 WGS84。
-- 换站或调序后重查受影响路段。在仓库根目录运行 `npm run album -- trips/<id>/trip.json`，交付分日摘要、保存结果的 `previewUrl` 和生成的 `output/<id>/index.html`。个人 Key 仅在本机配置。
+- 用 `list_trips` 查 ID，修改时用 `get_trip` 读整份行程。保留其他日期、站点和标识。
+- 用 `search_places` 核实每站的分店、地址与 WGS84 坐标，用 `nearby_shops` 查附近店铺的高德评分，无分时 `point.rating` 填 `null`。按 `get_weather` 实际覆盖日期安排雨备。
+- 每天写 2–3 张 `day.cards[]`，每卡 2–5 个相近站点。重复相邻卡的交接站，长地名填 `point.shortName`。用 `plan_route` 按实际交通查 `walk`、`drive` 或 `transit`（公交传 `city`），更新各到达站的 `point.transport`。换站重查相邻段。
+- 用 `search_photos` 找贴合本卡的 Commons 横幅实景照，选 1–2 张并核对署名、许可，无合适照片则省略。按 `schemas/trip.schema.json` 写导语、路线摘要、节奏图注与手记。
+- 用 `save_trip` 保存完整对象到 `trips/<id>/trip.json`，立即调用 `render_guide`，或执行 `npm run render -- trips/<id>/trip.json`。按返回路径交付每日攻略长图、分段单卡高清图和离线图册，无需启动 Web 服务。
+- `npm run open -- --trip <id>` 仅供可选的本地交互地图预览。高德凭据由用户在本机配置。

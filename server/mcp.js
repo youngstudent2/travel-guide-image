@@ -1,4 +1,4 @@
-import { pathToFileURL } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod'
@@ -6,6 +6,7 @@ import tripSchema from '../schemas/trip.schema.json' with { type: 'json' }
 import { ROUTE_MODES } from '../shared/trip-schema.js'
 import { AmapError, configuredAmapKey } from './amap.js'
 import { loadEnv, readEnvValue } from './env.js'
+import { PhotoSearchError, searchPhotos } from './photos.js'
 import { getWeather, nearbyPlaces, NEARBY_CATEGORIES, planRoute, searchPlaces } from './services.js'
 import { getTrip, listTrips, saveTrip } from './trips.js'
 
@@ -30,13 +31,28 @@ function result(data, isError = false) {
   return { content: [{ type: 'text', text }], ...(isError && { isError }) }
 }
 
+async function renderGuide(file, options) {
+  const moduleUrl = new URL('../scripts/render-guide.js', import.meta.url)
+  let renderer
+  try {
+    renderer = await import(moduleUrl)
+  } catch (error) {
+    if (error.code === 'ERR_MODULE_NOT_FOUND' && error.url === moduleUrl.href) {
+      throw Object.assign(new Error('缺少 scripts/render-guide.js，无法生成攻略长图。'), { status: 404 })
+    }
+    throw error
+  }
+  return renderer.renderGuideFromFile(file, options)
+}
+
 export function createMcpServer(deps = {}) {
-  const services = { searchPlaces, nearbyPlaces, planRoute, getWeather, listTrips, getTrip, saveTrip, ...deps }
+  const services = { searchPlaces, nearbyPlaces, planRoute, getWeather, listTrips, getTrip, saveTrip, searchPhotos, renderGuide, ...deps }
   const server = new McpServer({ name: 'travel-guide-workflow', version: '1.0.0' })
   function tool(name, description, inputSchema, run) {
     server.registerTool(name, { description, inputSchema }, async args => {
       try { return result(await run(args)) } catch (error) {
         if (error instanceof AmapError) return result({ error: error.message, code: error.code }, true)
+        if (error instanceof PhotoSearchError) return result({ error: error.message }, true)
         if (error.status === 400 || error.status === 404)
           return result({ error: error.message, details: error.details }, true)
         return result({ error: '查询或读写行程失败，请稍后重试。' }, true)
@@ -76,7 +92,20 @@ export function createMcpServer(deps = {}) {
   }, async ({ trip }) => {
     const saved = await services.saveTrip(trip)
     const id = saved.trip.id
-    return { ...saved, previewUrl: mapUrl({ trip: id }), albumCommand: 'npm run album -- trips/' + id + '/trip.json' }
+    const file = 'trips/' + id + '/trip.json'
+    return { ...saved, previewUrl: mapUrl({ trip: id }), albumCommand: 'npm run album -- ' + file,
+      renderCommand: 'npm run render -- ' + file }
+  })
+  tool('search_photos', '从 Wikimedia Commons 检索景点、街区或美食的免密钥实景配图（含署名与授权信息），供每日攻略长图卡片使用。', {
+    query: z.string().trim().min(1).max(120), limit: z.number().int().min(1).max(8).default(4),
+  }, ({ query, limit }) => services.searchPhotos(query, { limit }))
+  tool('render_guide', '将已保存的行程（trips/<id>/trip.json）渲染为高分辨率每日攻略长图（JPG/PNG）、分段单图与离线 HTML 图册，返回生成的文件路径。', {
+    tripId: z.string().regex(new RegExp(tripSchema.properties.id.pattern)),
+    scale: z.number().min(1).max(3).default(2), format: z.enum(['jpg', 'png']).default('jpg'),
+  }, async ({ tripId, scale, format }) => {
+    const file = fileURLToPath(new URL(`../trips/${tripId}/trip.json`, import.meta.url))
+    const { dayImages, cardImages, htmlPath } = await services.renderGuide(file, { scale, format })
+    return { tripId, dayImages, cardImages, htmlPath }
   })
   return server
 }
