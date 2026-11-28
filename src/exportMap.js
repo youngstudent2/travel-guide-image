@@ -1,6 +1,6 @@
 import { arrowGlyph, routeArrows } from '../shared/route-arrows.js'
-import { distinctMapPoints } from './MapNames.js'
-import { layoutMapLabels } from '../shared/map-labels.js'
+import { legTransports, transportStyle, usedTransportStyles } from '../shared/transport.js'
+import { distinctMapPoints, mixedLegCounts, stopLabelBoxes, transportPills } from './MapNames.js'
 import { categoryLabels, distanceText, legLabel } from './model.js'
 
 const SANS_FONT = '"Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif'
@@ -9,7 +9,6 @@ const SERIF_FONT = '"Noto Serif SC", "Songti SC", "SimSun", Georgia, serif'
 const DARK_PINE = '#143d32'
 const GOLD_ACCENT = '#df9e59'
 const TERRACOTTA = '#b24a2b'
-const PINE_GREEN = '#18664e'
 const EXPORT_WIDTH = 3400
 
 function drawRoundedRect(ctx, x, y, w, h, r) {
@@ -63,6 +62,9 @@ function defaultHeadline(day) {
 
 function defaultSubtitle(day, route) {
   if (day.subtitle) return day.subtitle
+  const counts = mixedLegCounts(legTransports(day.points))
+  if (counts) return [counts, route &&
+    (day.mode === 'line' ? '直线总长 ' : '路网参考 ') + distanceText(route.distance)].filter(Boolean).join(' · ')
   const pts = (day.points || []).map((p) => p.name).filter(Boolean)
   const routeSummary = route
     ? day.mode !== 'line'
@@ -140,7 +142,8 @@ function drawViewport(ctx, map, { size, bounds, tiles, filter }, day, route) {
 
   const pos = ([lon, lat]) => map.latLngToContainerPoint([lat, lon])
   const paths = (route?.legs || []).map((leg) => leg.path.map(pos))
-  for (const path of paths) {
+  const legStyles = legTransports(day.points)
+  for (const [i, path] of paths.entries()) {
     if (path.length < 2) continue
     ctx.lineJoin = 'round'
     ctx.lineCap = 'round'
@@ -150,9 +153,10 @@ function drawViewport(ctx, map, { size, bounds, tiles, filter }, day, route) {
     ctx.strokeStyle = 'rgba(255, 253, 248, 0.94)'
     ctx.lineWidth = 7.5
     ctx.stroke()
-    ctx.strokeStyle = day.mode === 'line' ? TERRACOTTA : PINE_GREEN
-    ctx.lineWidth = 4
-    ctx.setLineDash(day.mode === 'line' ? [9, 6] : [])
+    const style = legStyles[i]
+    ctx.strokeStyle = style.color
+    ctx.lineWidth = style.weight
+    ctx.setLineDash(day.mode === 'line' ? style.lineCanvasDash : style.canvasDash)
     ctx.stroke()
     ctx.setLineDash([])
   }
@@ -161,7 +165,7 @@ function drawViewport(ctx, map, { size, bounds, tiles, filter }, day, route) {
   const entries = day.points.map((point, i) => ({
     point,
     order: i,
-    color: i === 0 ? TERRACOTTA : day.mode === 'line' ? TERRACOTTA : PINE_GREEN,
+    color: i === 0 ? '#a84b2a' : DARK_PINE,
   }))
   const points = distinctMapPoints(entries)
     .map((entry) => {
@@ -181,7 +185,8 @@ function drawViewport(ctx, map, { size, bounds, tiles, filter }, day, route) {
     })
     .filter((p) => p.x >= 0 && p.y >= 0 && p.x <= size.x && p.y <= size.y)
 
-  const boxes = layoutMapLabels(points, size.x, size.y, 6, paths)
+  const boxes = stopLabelBoxes(points, size.x, size.y, paths)
+  const pills = transportPills(paths, legStyles, boxes, points, size.x, size.y, 68)
   for (const [i, p] of points.entries()) {
     const b = boxes[i]
     ctx.strokeStyle = p.color
@@ -194,12 +199,12 @@ function drawViewport(ctx, map, { size, bounds, tiles, filter }, day, route) {
 
   const glyph = new Path2D(arrowGlyph)
   const arrows = routeArrows(paths, {
-    labels: boxes,
+    labels: [...boxes, ...pills],
     stops: points,
     width: size.x,
     height: size.y,
   })
-  for (const { x, y, angle, scale: arrowScale } of arrows) {
+  for (const { x, y, angle, leg, scale: arrowScale } of arrows) {
     ctx.save()
     ctx.translate(x, y)
     ctx.rotate((angle * Math.PI) / 180)
@@ -207,22 +212,35 @@ function drawViewport(ctx, map, { size, bounds, tiles, filter }, day, route) {
     ctx.lineJoin = 'round'
     ctx.lineWidth = 2.2
     ctx.strokeStyle = '#fffdf8'
-    ctx.fillStyle = day.mode === 'line' ? TERRACOTTA : PINE_GREEN
+    ctx.fillStyle = legStyles[leg].arrowColor
     ctx.stroke(glyph)
     ctx.fill(glyph)
     ctx.restore()
   }
 
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.font = `700 11px ${SANS_FONT}`
+  for (const { x, y, w, h, style } of pills) {
+    drawRoundedRect(ctx, x, y, w, h, h / 2)
+    ctx.fillStyle = style.pillBg
+    ctx.fill()
+    ctx.strokeStyle = style.pillBorder
+    ctx.lineWidth = 1
+    ctx.stroke()
+    ctx.fillStyle = style.pillText
+    ctx.fillText(style.shortLabel, x + w / 2, y + h / 2)
+  }
   for (const p of points) {
     ctx.beginPath()
-    ctx.arc(p.x, p.y, 8, 0, 2 * Math.PI)
+    ctx.arc(p.x, p.y, 10, 0, 2 * Math.PI)
     ctx.fillStyle = p.color
     ctx.fill()
     ctx.lineWidth = 2
-    ctx.strokeStyle = '#fffdf8'
+    ctx.strokeStyle = p.order && p.point.highlight ? GOLD_ACCENT : '#fffdf8'
     ctx.stroke()
     ctx.fillStyle = '#ffffff'
-    ctx.font = `700 9.5px ${SANS_FONT}`
+    ctx.font = `700 12px ${SANS_FONT}`
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
     ctx.fillText(p.order === 0 ? '起' : String(p.order), p.x, p.y + 0.5)
@@ -247,6 +265,34 @@ function drawViewport(ctx, map, { size, bounds, tiles, filter }, day, route) {
   ctx.restore()
 }
 
+function drawLegend(ctx, day, x, y, width) {
+  if (day.points.length < 2) return
+  ctx.save()
+  ctx.translate(x, y)
+  ctx.font = `600 12px ${SANS_FONT}`
+  ctx.textAlign = 'left'
+  ctx.textBaseline = 'middle'
+  const styles = usedTransportStyles(day.points)
+  const widths = styles.map(style => 36 + ctx.measureText(style.label).width + 14)
+  const total = widths.reduce((sum, n) => sum + n, -14)
+  const scale = Math.min(1, width / total)
+  ctx.scale(scale, scale)
+  for (const [i, style] of styles.entries()) {
+    ctx.strokeStyle = style.color
+    ctx.lineWidth = 3
+    ctx.lineCap = 'round'
+    ctx.setLineDash(day.mode === 'line' ? style.lineCanvasDash : style.canvasDash)
+    ctx.beginPath()
+    ctx.moveTo(1.5, 0)
+    ctx.lineTo(29, 0)
+    ctx.stroke()
+    ctx.fillStyle = '#35483f'
+    ctx.fillText(style.label, 36, 0)
+    ctx.translate(widths[i], 0)
+  }
+  ctx.restore()
+}
+
 async function savePng(canvas, filename) {
   const blob = await new Promise((resolve) =>
     canvas.toBlob(resolve, 'image/png'),
@@ -266,11 +312,12 @@ export async function downloadMapImage(map, tileLayer, day, route) {
   const scale = EXPORT_WIDTH / size.x
   const canvas = document.createElement('canvas')
   canvas.width = EXPORT_WIDTH
-  canvas.height = Math.round((size.y + 50) * scale)
+  const footerHeight = day.points.length > 1 ? 70 : 50
+  canvas.height = Math.round((size.y + footerHeight) * scale)
   const ctx = canvas.getContext('2d')
   ctx.scale(scale, scale)
   ctx.fillStyle = '#fffdf8'
-  ctx.fillRect(0, 0, size.x, size.y + 50)
+  ctx.fillRect(0, 0, size.x, size.y + footerHeight)
   drawViewport(ctx, map, viewport, day, route)
   ctx.textAlign = 'left'
   ctx.fillStyle = '#173e31'
@@ -283,11 +330,12 @@ export async function downloadMapImage(map, tileLayer, day, route) {
     size.y + 20,
   )
   ctx.font = '11px sans-serif'
+  drawLegend(ctx, day, 10, size.y + 37, size.x - 20)
   ctx.fillStyle = '#455d50'
   ctx.fillText(
     attribution(tileLayer, route),
     10,
-    size.y + 38,
+    size.y + footerHeight - 10,
     size.x - 20,
   )
   await savePng(canvas, (day.date || '当天') + '-行程地图.png')
@@ -314,7 +362,7 @@ export async function downloadGuideImage(map, tileLayer, day, route) {
   const subtitleLines = wrapText(mctx, subtitle, CONTENT_W - 20)
 
   const headerH = 44 + headlineLines.length * 38 + subtitleLines.length * 20 + 24
-  const mapSectionH = 18 + mapDisplayH + 34
+  const mapSectionH = 18 + mapDisplayH + 50
   mctx.font = `400 12.5px ${SANS_FONT}`
   const morningLines = wrapText(mctx, day.morningNote, CONTENT_W - 32)
   mctx.font = `700 15px ${SERIF_FONT}`
@@ -323,10 +371,14 @@ export async function downloadGuideImage(map, tileLayer, day, route) {
 
   const stopBlocks = (day.points || []).map((pt, idx) => {
     const leg = idx > 0 ? route?.legs?.[idx - 1] : null
+    const style = transportStyle(pt.transport)
     mctx.font = `500 12px ${SANS_FONT}`
-    const legLines = leg ? wrapText(mctx, ['↳ ' + legLabel(day.mode, leg), leg.summary].filter(Boolean).join(' · '), CONTENT_W) : []
+    const legText = leg && (style.kind === 'walk'
+      ? [legLabel(day.mode, leg), leg.summary].filter(Boolean).join(' · ')
+      : '地图轨迹参考 ' + distanceText(leg.distance))
+    const legLines = legText ? wrapText(mctx, '↳ ' + legText, CONTENT_W) : []
     mctx.font = `700 18px ${SANS_FONT}`
-    const timeLines = wrapText(mctx, pt.time || (idx === 0 ? '起点' : `第 ${idx} 站`), 78)
+    const timeLines = wrapText(mctx, [idx === 0 ? '起点' : `第 ${idx} 站`, pt.time].filter(Boolean).join('\n'), 78)
     mctx.font = `400 13.5px ${SANS_FONT}`
     const addrLines = wrapText(mctx, pt.address || (idx === 0 ? '行程起点' : ''), CONTENT_W - 24)
     const noteLines = pt.note ? wrapText(mctx, pt.note, CONTENT_W - 24) : []
@@ -346,7 +398,7 @@ export async function downloadGuideImage(map, tileLayer, day, route) {
       (noteLines.length ? noteLines.length * 20 + 6 : 0) +
       transportH + legLines.length * 20 +
       (isHighlight ? 22 : 18)
-    return { transportLines, transportH, titleLines, timeLines, budgetLines, legLines, addrLines, noteLines, isHighlight, h }
+    return { style, transportLines, transportH, titleLines, timeLines, budgetLines, legLines, addrLines, noteLines, isHighlight, h }
   })
 
   const timelineH = stopBlocks.reduce((acc, b) => acc + b.h, 0)
@@ -438,18 +490,7 @@ export async function downloadGuideImage(map, tileLayer, day, route) {
   // Map legend strip directly below map
   const legY = mapY + mapDisplayH + 17
   ctx.textBaseline = 'middle'
-  ctx.strokeStyle = day.mode === 'line' ? TERRACOTTA : PINE_GREEN
-  ctx.lineWidth = 2.5
-  ctx.setLineDash(day.mode === 'line' ? [5, 3] : [])
-  ctx.beginPath()
-  ctx.moveTo(PAD, legY)
-  ctx.lineTo(PAD + 22, legY)
-  ctx.stroke()
-  ctx.setLineDash([])
-  ctx.textAlign = 'left'
-  ctx.fillStyle = '#384a41'
-  ctx.font = `500 11.5px ${SANS_FONT}`
-  ctx.fillText(day.mode === 'line' ? '直线路线' : '步行路网', PAD + 28, legY + 0.5)
+  drawLegend(ctx, day, PAD, legY, CONTENT_W)
 
   ctx.textAlign = 'right'
   ctx.fillStyle = '#6c7a72'
@@ -457,11 +498,11 @@ export async function downloadGuideImage(map, tileLayer, day, route) {
   ctx.fillText(
     attribution(tileLayer, route),
     W - PAD,
-    legY + 0.5,
-    CONTENT_W - 110,
+    legY + 19,
+    CONTENT_W,
   )
 
-  cursorY = mapY + mapDisplayH + 34
+  cursorY = headerH + mapSectionH
 
   // 3. Optional Morning Callout Banner
   if (calloutH) {
@@ -519,9 +560,12 @@ export async function downloadGuideImage(map, tileLayer, day, route) {
 
     if (b.transportH) {
       drawRoundedRect(ctx, PAD, y - 8, CONTENT_W, b.transportH - 8, 5)
-      ctx.fillStyle = b.isHighlight ? '#f3dfb9' : '#e4eee6'
+      ctx.fillStyle = b.style.pillBg
       ctx.fill()
-      ctx.fillStyle = DARK_PINE
+      ctx.strokeStyle = b.style.pillBorder
+      ctx.lineWidth = 1
+      ctx.stroke()
+      ctx.fillStyle = b.style.pillText
       ctx.font = `600 13px ${SANS_FONT}`
       b.transportLines.forEach((line, i) => ctx.fillText(line, PAD + 12, y + 7 + i * 20))
       y += b.transportH
@@ -549,7 +593,7 @@ export async function downloadGuideImage(map, tileLayer, day, route) {
     }
 
     if (b.legLines.length) {
-      ctx.fillStyle = b.isHighlight ? 'rgba(223, 158, 89, 0.92)' : PINE_GREEN
+      ctx.fillStyle = b.isHighlight ? 'rgba(223, 158, 89, 0.92)' : b.style.pillText
       ctx.font = `500 12px ${SANS_FONT}`
       b.legLines.forEach((line, i) => ctx.fillText(line, PAD, y + 2 + i * 20))
     }

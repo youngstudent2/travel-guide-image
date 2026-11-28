@@ -2,10 +2,11 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   ArrowUpRight, BedDouble, BookOpen, CalendarDays, Check, ChevronDown,
-  Compass, Download, Map as MapIcon, MapPin, RefreshCw, X,
+  Car, Download, Footprints, Map as MapIcon, MapPin, RefreshCw, TrainFront, X,
 } from 'lucide-react'
 import { amapNearbyUrl } from '../shared/amap.js'
-import { api, categoryLabels, initialPlan, legLabel, useRoute } from './model.js'
+import { legTransports, transportStyle } from '../shared/transport.js'
+import { api, categoryLabels, distanceText, initialPlan, legLabel, useRoute } from './model.js'
 import './style.css'
 
 const TripMap = lazy(() => import('./TripMap.jsx'))
@@ -56,34 +57,46 @@ function TripSwitcher({ trips, trip, onSelect, onClose }) {
 }
 
 function Timeline({ day, mode, route, selected, onFocus }) {
+  const styles = legTransports(day.points)
   return (
     <ol className="timeline">
-      {day.points.map((p, i) => (
-        <li key={p.id} className={selected === p.id ? 'selected' : undefined}>
-          <button className={'point-badge' + (i === 0 ? ' hotel' : '')}
-            aria-label={'定位：' + p.name} onClick={() => onFocus(p)}>
-            {i === 0 ? <BedDouble size={15} /> : i}
-          </button>
-          <div className="point-body">
-            <button className="point-name" onClick={() => onFocus(p)}>{p.name}</button>
-            <div className="stop-meta">
-              {p.time && <b>{p.time}</b>}
-              {categoryLabels[p.category] && <span className="category">{categoryLabels[p.category]}</span>}
-              {p.highlight && <span className="highlight">重点推荐</span>}
-              {p.budget && <span>{p.budget}</span>}
+      {day.points.map((p, i) => {
+        const style = styles[i - 1] || transportStyle(p.transport)
+        const next = styles[i]
+        const leg = route?.legs?.[i - 1]
+        const Icon = { walk: Footprints, taxi: Car, transit: TrainFront }[style.kind]
+        return (
+          <li key={p.id} className={selected === p.id ? 'selected' : undefined}>
+            {next && <span className="timeline-connector" aria-hidden="true"
+              data-transport={next.kind} style={{ '--leg-color': next.color }} />}
+            <button className={'point-badge' + (i === 0 ? ' hotel' : '')}
+              aria-label={'定位：' + p.name} onClick={() => onFocus(p)}>
+              {i === 0 ? <BedDouble size={15} /> : i}
+            </button>
+            <div className="point-body">
+              <button className="point-name" onClick={() => onFocus(p)}>{p.name}</button>
+              <div className="stop-meta">
+                {p.time && <b>{p.time}</b>}
+                {categoryLabels[p.category] && <span className="category">{categoryLabels[p.category]}</span>}
+                {p.highlight && <span className="highlight">重点推荐</span>}
+                {p.budget && <span>{p.budget}</span>}
+              </div>
+              {p.address && <p className="address">{p.address}</p>}
+              {p.note && <p className="stop-note">{p.note}</p>}
+              {p.transport && <div className="transport-badge" data-transport={style.kind}
+                style={{ '--leg-color': style.color, backgroundColor: style.pillBg,
+                  borderColor: style.pillBorder, color: style.pillText }}>
+                <Icon size={15} /><span><b>推荐交通</b> · {p.transport}</span>
+              </div>}
+              {leg && <small className="leg-detail">{style.kind === 'walk'
+                ? legLabel(mode, leg) : '地图轨迹参考 ' + distanceText(leg.distance)}</small>}
+              <a className="stop-link" href={amapNearbyUrl(p, p.name)} target="_blank" rel="noreferrer">
+                高德查看<ArrowUpRight size={12} />
+              </a>
             </div>
-            {p.address && <p className="address">{p.address}</p>}
-            {p.note && <p className="stop-note">{p.note}</p>}
-            {p.transport && <div className="transport-badge">
-              <Compass size={15} /><span><b>推荐交通</b> · {p.transport}</span>
-            </div>}
-            {i > 0 && route?.legs[i - 1] && <small className="leg-detail">{legLabel(mode, route.legs[i - 1])}</small>}
-            <a className="stop-link" href={amapNearbyUrl(p, p.name)} target="_blank" rel="noreferrer">
-              高德查看<ArrowUpRight size={12} />
-            </a>
-          </div>
-        </li>
-      ))}
+          </li>
+        )
+      })}
     </ol>
   )
 }

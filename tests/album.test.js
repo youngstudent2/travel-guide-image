@@ -8,6 +8,7 @@ import {
   buildAlbumFromFile, buildAlbumHtml, buildAllAlbums, escapeHtml, renderDayRouteSvg,
 } from '../scripts/build-album.js'
 import { arrowGlyph } from '../shared/route-arrows.js'
+import { TRANSPORT_STYLES } from '../shared/transport.js'
 
 const demoPath = fileURLToPath(new URL('../trips/hangzhou-westlake/trip.json', import.meta.url))
 const demo = JSON.parse(readFileSync(demoPath, 'utf8'))
@@ -58,10 +59,53 @@ test('demo album includes field notes, highlighted stops, map links, navigation 
     assert.ok(html.includes(text), text)
   }
   assert.equal(html.split('class="stop highlight"').length - 1, 3)
-  const badges = Array.from(html.matchAll(/<span class="stop-transport">([^<]*)<\/span>/g), match => match[1])
+  const badges = Array.from(html.matchAll(/<span class="stop-transport" data-transport="walk">([^<]*)<\/span>/g), match => match[1])
   assert.deepEqual(badges, ['建议步行 · 约 3 分钟', '建议步行 · 约 5 分钟', '建议沿堤步行 · 约 35 分钟'])
   assert.equal(html.split('href="https://www.amap.com/').length - 1, 4)
   assert.doesNotMatch(html, /<(?:script|img|link)\b[^>]*(?:src|href)=/i)
+})
+
+test('mixed legs, arrows, pills, badges and daily legends use the arrival transport', () => {
+  const points = ['', '建议步行（也可打车）', '建议打车', '建议地铁 1 号线'].map((transport, i) =>
+    ({ name: '站' + i, lon: 120 + i, lat: 25, transport, highlight: i === 2 }))
+  const days = ['walk', 'line'].map(mode => ({ mode, points }))
+  days.push({ points: demo.days[0].points })
+  const html = buildAlbumHtml({ id: 'mixed', title: '联程', days })
+  const cards = Array.from(html.matchAll(/<article\b[^>]*>([\s\S]*?)<\/article>/g), match => match[1])
+  const legendOf = card => card.match(/<ul class="map-legend"[^>]*>([\s\S]*?)<\/ul>/)[1]
+  const styles = Object.values(TRANSPORT_STYLES)
+  for (const [i, card] of cards.slice(0, 2).entries()) {
+    const strokes = card.match(/<polyline\b[^>]*>/g)
+    const legend = legendOf(card)
+    const swatches = legend.match(/<path\b[^>]*>/g)
+    assert.equal(strokes.length, 3)
+    assert.equal(swatches.length, 3)
+    assert.deepEqual(Array.from(legend.matchAll(/<\/svg>([^<]+)<\/li>/g), m => m[1]), ['步行', '打车 / 驾车', '公交 / 轨道'])
+    for (const [j, style] of styles.entries()) {
+      for (const element of [strokes[j], swatches[j]]) {
+        assert.ok(element.includes(`stroke="${['#10664e', '#c05621', '#24568a'][j]}"`))
+        assert.equal(element.match(/stroke-dasharray="([^"]+)"/)?.[1] ?? null,
+          days[i].mode === 'line' ? style.lineDashArray : style.dashArray)
+      }
+      assert.ok(card.includes(`d="${arrowGlyph}" fill="${style.arrowColor}"`))
+      assert.ok(card.includes(`<span class="stop-transport" data-transport="${style.kind}">${points[j + 1].transport}</span>`))
+    }
+    assert.deepEqual(Array.from(card.matchAll(/<g class="leg-pill"[^>]*>\s*<rect[^>]*\/>\s*<text[^>]*>([^<]+)<\/text>/g),
+      m => m[1]), ['打车', '公交'])
+    assert.ok(card.includes('步行 1 段 · 打车 1 段 · 公交 1 段'))
+  }
+  const walkLegend = legendOf(cards[2])
+  assert.match(walkLegend, /<\/svg>步行<\/li>/)
+  assert.doesNotMatch(walkLegend, /打车|公交|stroke-dasharray/)
+  assert.doesNotMatch(cards[2], /class="leg-pill"|步行 \d+ 段/)
+})
+
+test('short taxi connectors retain a taxi arrow and omit the inline pill', () => {
+  const points = [0, 0.001, 1].map((lon, i) =>
+    ({ name: String(i), lon, lat: 0, transport: i === 1 ? '打车' : '' }))
+  const svg = renderDayRouteSvg({ points })
+  assert.ok(svg.includes(`d="${arrowGlyph}" fill="${TRANSPORT_STYLES.taxi.arrowColor}"`))
+  assert.doesNotMatch(svg, /class="leg-pill"/)
 })
 
 test('escapes text and attributes in every rendering context, including SVG labels', () => {
@@ -76,7 +120,7 @@ test('escapes text and attributes in every rendering context, including SVG labe
   assert.equal(html.match(/<script\b/gi).length, 1)
   assert.equal(html.match(/<\/script>/gi).length, 1)
   assert.ok(html.includes(`<h4>${escaped}</h4>`))
-  assert.ok(html.includes(`<span class="stop-transport">${escaped}</span>`))
+  assert.ok(html.includes(`<span class="stop-transport" data-transport="walk">${escaped}</span>`))
   for (const cls of ['note', 'address']) assert.ok(html.includes(`<p class="${cls}">${escaped}</p>`))
   assert.ok(renderDayRouteSvg(day).includes(`<title>${escaped}</title>`))
 })

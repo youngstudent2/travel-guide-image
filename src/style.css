@@ -80,7 +80,9 @@ h2 { font-size: 22px; line-height: 1.45; }
 .morning p { font-size: 13px; line-height: 1.65; color: var(--ink-secondary); }
 .timeline { list-style: none; padding: 0; margin: 17px 0 0; }
 .timeline li { display: grid; position: relative; grid-template-columns: 28px minmax(0,1fr); gap: 11px; padding-bottom: 18px; }
-.timeline li:not(:last-child)::before { content: ''; position: absolute; left: 13px; top: 28px; bottom: 0; border-left: 1px solid var(--line-strong); }
+.timeline-connector { position: absolute; left: 13px; top: 31px; bottom: 3px; border-left: 2px solid var(--leg-color); pointer-events: none; }
+.timeline-connector[data-transport="taxi"] { border-left-style: dashed; }
+.timeline-connector[data-transport="transit"] { border-left-style: dotted; }
 .point-badge { width: 28px; height: 28px; border-radius: 50%; justify-content: center; background: var(--green); color: white; font-size: 13px; font-weight: 700; }
 .point-badge.hotel { background: var(--terracotta); }
 .selected .point-badge { outline: 2px solid var(--focus); outline-offset: 2px; }
@@ -94,7 +96,8 @@ h2 { font-size: 22px; line-height: 1.45; }
 .address, .leg-detail, .stop-link { color: var(--muted); font-size: 12px; line-height: 1.6; }
 .stop-note { margin: 4px 0; font-size: 13px; line-height: 1.65; color: var(--ink-secondary); }
 .transport-badge { width: fit-content; max-width: 100%; display: flex; gap: 7px; align-items: baseline; padding: 5px 9px; margin: 7px 0; background: #e6efe7; border-radius: 7px; color: var(--deep); font-size: 13px; line-height: 1.6; }
-.transport-badge svg { align-self: flex-start; margin-top: 3px; }
+.transport-badge { border: 1px solid; }
+.transport-badge svg { align-self: flex-start; margin-top: 3px; color: var(--leg-color); }
 .transport-badge span { min-width: 0; white-space: pre-line; }
 .leg-detail { display: block; }
 .stop-link { display: inline-flex; align-items: center; gap: 2px; color: var(--green); margin-top: 4px; }
@@ -212,12 +215,23 @@ aside footer { padding-top: 13px; border-top: 1px solid var(--line); color: var(
   color: var(--ink);
 }
 
-.route-summary {
+.map-readout {
+  position: absolute;
+  z-index: 1;
   bottom: 20px;
   left: 18px;
+  max-width: calc(100% - 86px);
+  display: grid;
+  justify-items: start;
+  gap: 5px;
+  pointer-events: none;
+}
+.map-readout .floating { position: static; pointer-events: auto; }
+.map-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 5px 10px; font-size: 12px; }
+.map-legend span { display: inline-flex; align-items: center; gap: 4px; }
+.route-summary {
   padding: 10px 15px;
   gap: 8px;
-  max-width: calc(100% - 86px);
   font-size: 13px;
   font-variant-numeric: tabular-nums;
   flex-wrap: wrap;
@@ -244,7 +258,6 @@ aside footer { padding-top: 13px; border-top: 1px solid var(--line); color: var(
 
 .tile-error,
 .map-export-error {
-  left: 18px;
   padding: 9px 13px;
   font-size: 13px;
   font-weight: 500;
@@ -255,7 +268,6 @@ aside footer { padding-top: 13px; border-top: 1px solid var(--line); color: var(
 
 .tile-error,
 .map-export-error {
-  bottom: 78px;
   color: #8f3518;
   border-color: #e4bfb1;
   background: #fdf4ef;
@@ -289,8 +301,12 @@ aside footer { padding-top: 13px; border-top: 1px solid var(--line); color: var(
 }
 
 .pin.stop {
-  background: var(--green);
+  background: #143d32;
 }
+.pin.stop.highlighted { border-color: #df9e59; }
+.map-leg-pill { pointer-events: none; }
+.map-leg-pill span { width: 100%; height: 100%; display: grid; place-items: center; border: 1px solid; border-radius: 10px; font: 700 11px/1 var(--font-sans); }
+.leaflet-tooltip.leg-tooltip { max-width: min(280px, 65vw); white-space: normal; background: var(--paper); color: var(--ink); border-radius: 6px; }
 
 .pin.selected {
   outline: 3px solid #e6a856;
@@ -359,7 +375,8 @@ aside footer { padding-top: 13px; border-top: 1px solid var(--line); color: var(
   .guide-export { top: 92px; }
   .map-control { width: 34px; height: 34px; }
   .map-zooms { bottom: 38px; }
-  .route-summary { left: 10px; bottom: 19px; gap: 4px; padding: 6px 9px; font-size: 12px; }
+  .map-readout { left: 10px; bottom: 19px; max-width: calc(100% - 64px); }
+  .route-summary { gap: 4px; padding: 6px 9px; font-size: 12px; }
   .route-summary b { font-size: 13px; }
   .carto-notice { top: 60px; left: 10px; }
 }

@@ -9,6 +9,7 @@ import { amapCenter, amapNearbyUrl } from '../shared/amap.js'
 import { coordinate, meters, orderedCoords } from '../shared/geo.js'
 import { layoutMapLabels } from '../shared/map-labels.js'
 import { routeArrows } from '../shared/route-arrows.js'
+import { classifyTransport, legTransports, TRANSPORT_STYLES, transportStyle, usedTransportStyles } from '../shared/transport.js'
 import {
   isValidTripId, normalizeMode, normalizeTrip, slugifyTripId,
   validateTrip, ROUTE_MODES, VALID_CATEGORIES, VALID_MODES,
@@ -48,6 +49,30 @@ test('meters gives symmetric great-circle distances, including across the date l
 test('orderedCoords uses longitude first, six decimals and visiting order', () => {
   assert.equal(orderedCoords([]), '')
   assert.equal(orderedCoords([start, { lon: -3, lat: 0 }]), '120.131665,30.254768;-3.000000,0.000000')
+})
+
+test('transport classification and styles follow the primary recommendation', () => {
+  for (const [text, kind] of [
+    ['建议步行过江 · 1.76 公里（也可打车）', 'walk'],
+    ['建议打车 · 3.15 公里', 'taxi'],
+    ['建议地铁 1 号线', 'transit'],
+    ['', 'walk'],
+  ]) {
+    assert.equal(classifyTransport(text), kind)
+    assert.equal(transportStyle(text), TRANSPORT_STYLES[kind])
+    assert.equal(transportStyle(kind), TRANSPORT_STYLES[kind])
+  }
+})
+
+test('leg styles use arrival stops and the legend keeps first-use order', () => {
+  const { walk, taxi, transit } = TRANSPORT_STYLES
+  const points = ['步行', '公交', '打车', '地铁', ''].map(transport => ({ transport }))
+  assert.deepEqual(legTransports(points), [transit, taxi, transit, walk])
+  assert.deepEqual(usedTransportStyles(points), [transit, taxi, walk])
+  for (const noLegs of [[], [{ transport: '打车' }]]) {
+    assert.deepEqual(legTransports(noLegs), [])
+    assert.deepEqual(usedTransportStyles(noLegs), [walk])
+  }
 })
 
 test('Amap centers use GCJ-02 inside China and preserve overseas coordinates', () => {

@@ -8,6 +8,7 @@ const weekend = {
       id: 'day-1', title: '从旅馆到茶室', mode: 'walk',
       points: [
         { id: 'inn', name: '湖畔旅馆', lon: 120.13, lat: 30.25, transport: '大堂集合' },
+        { id: 'pier', name: '湖边码头', lon: 120.135, lat: 30.248, transport: '建议步行 · 约 5 分钟' },
         { id: 'tea', name: '北岸茶室', lon: 120.145, lat: 30.255, transport: '建议打车 · 3.1 公里约 13 分钟' },
       ],
     },
@@ -85,34 +86,65 @@ test('desktop reads trips, switches map modes and refreshes the saved itinerary'
   await expect(page.getByRole('button', { name: editingOrTransit })).toHaveCount(0)
 
   const summary = page.locator('.route-summary')
-  const arrows = page.locator('.pin.arrow svg path')
-  const dashed = page.locator('.leaflet-overlay-pane path[stroke-dasharray]')
-  await expect(summary).toContainText('步行路线总长 1.6 公里')
-  await expect(summary).toContainText('20 分钟')
+  const legend = page.getByRole('group', { name: '交通图例' })
+  const walk = page.locator('.route-leg[stroke="#10664e"]')
+  const taxi = page.locator('.route-leg[stroke="#c05621"]')
+  await expect(legend.locator('span')).toHaveText(['步行', '打车 / 驾车'])
+  await expect(legend.locator('[data-transport="taxi"] path')).toHaveAttribute('stroke', '#c05621')
+  await expect(summary).toContainText('步行 1 段 · 打车 1 段')
+  await expect(summary).toContainText('路线总长 3.2 公里')
+  await expect(summary).not.toContainText(/步行全程|分钟/)
   await expect(summary).toContainText('OSRM')
-  await expect(arrows.first()).toBeVisible()
-  const walkColor = await arrows.first().getAttribute('fill')
-  const walkCount = await arrows.count()
+  await expect(page.locator('.pin.start')).toHaveText('起')
+  await expect(page.locator('.pin.stop')).toHaveText(['1', '2'])
+  await expect(page.locator('.point-badge:not(.hotel)')).toHaveText(['1', '2'])
+  await expect(page.locator('.map-leg-pill [data-transport="taxi"]')).toHaveText('打车')
+  await expect(page.locator('.pin.arrow path[fill="#9c4215"]').first()).toBeVisible()
+  await expect(page.locator('.pin.arrow path[fill="#0b5842"]').first()).toBeVisible()
+  await expect(walk).not.toHaveAttribute('stroke-dasharray')
+  await expect(taxi).toHaveAttribute('stroke-dasharray', '11 7')
+  const taxiRow = page.locator('.timeline li').nth(2)
+  await expect(taxiRow.locator('.transport-badge[data-transport="taxi"]')).toHaveCSS('background-color', 'rgb(251, 239, 231)')
+  await expect(page.locator('.timeline li').nth(1).locator('.timeline-connector[data-transport="taxi"]')).toHaveCSS('border-left-style', 'dashed')
+  await expect(taxiRow.locator('.leg-detail')).toHaveText('地图轨迹参考 1.6 公里')
+  await expect(page.locator('.leg-detail').first()).toHaveText('步行参考 1.6 公里 · 约 20 分钟')
+  // Hover and click the actual screen geometry, including the transparent hit target.
+  const hitPoint = await page.locator('.leg-hit').nth(1).evaluate(path => {
+    const { x, y } = path.getPointAtLength(path.getTotalLength() * 0.3).matrixTransform(path.getScreenCTM())
+    return { x, y }
+  })
+  await page.mouse.move(hitPoint.x, hitPoint.y)
+  await expect(page.locator('.leg-tooltip')).toContainText('第 1 → 2 站 · 建议打车')
+  await page.mouse.click(hitPoint.x, hitPoint.y)
+  await expect(taxiRow).toHaveClass('selected')
+  await expect(taxi).toHaveAttribute('stroke-width', '7')
+  await button(page, '湖边码头').click()
+  await expect(walk).toHaveClass(/selected/)
+  await expect(taxi).toHaveAttribute('stroke-width', '4.8')
+  await button(page, '显示全程').click()
   await button(page, '直线箭头').click()
   await expect(button(page, '直线箭头')).toHaveAttribute('aria-pressed', 'true')
   await expect(summary).toContainText('直线总长')
   await expect(summary).not.toContainText(/分钟|OSRM/)
-  await expect(dashed).toHaveCount(1)
-  await expect(arrows.first()).toBeVisible()
-  await expect(page.locator(`.pin.arrow path[fill="${walkColor}"]`)).toHaveCount(0)
+  await expect(walk).toHaveAttribute('stroke-dasharray', '8 6')
+  await expect(taxi).toHaveAttribute('stroke-dasharray', '10 6')
+  await expect(page.locator('.pin.arrow path[fill="#9c4215"]').first()).toBeVisible()
   await expectDay(page, first.days[0])
 
   await button(page, '步行路线').click()
   await expect(button(page, '步行路线')).toHaveAttribute('aria-pressed', 'true')
-  await expect(summary).toContainText('步行路线总长 1.6 公里')
-  await expect(dashed).toHaveCount(0)
-  await expect(arrows).toHaveCount(walkCount)
-  await expect(page.locator(`.pin.arrow path[fill="${walkColor}"]`)).toHaveCount(walkCount)
+  await expect(summary).toContainText('路线总长 3.2 公里')
+  await expect(walk).not.toHaveAttribute('stroke-dasharray')
+  await expect(taxi).toHaveAttribute('stroke-dasharray', '11 7')
 
   await button(page, '第 2 天').click()
   await expect(button(page, '第 2 天')).toHaveAttribute('aria-pressed', 'true')
   await expect(button(page, '直线箭头')).toHaveAttribute('aria-pressed', 'true')
   await expectDay(page, first.days[1])
+  await expect(legend.locator('span')).toHaveText(['步行'])
+  await button(page, '步行路线').click()
+  await expect(summary).toContainText('步行全程 1.6 公里')
+  await expect(summary).toContainText('约 20 分钟')
   await button(page, '行程地图').click()
   const dialog = page.getByRole('dialog', { name: '选择行程' })
   await expect(dialog).toBeVisible()
@@ -128,6 +160,24 @@ test('desktop reads trips, switches map modes and refreshes the saved itinerary'
   await Promise.all([page.waitForResponse('**/api/trips'), button(page, '刷新行程').click()])
   await expectDay(page, second.days[0])
   await expect(page.getByRole('button', { name: '集市南门', exact: true })).toHaveCount(0)
+})
+
+test('transit keeps its palette and recommendation after refresh and on the return to the hotel', async ({ page, trips }) => {
+  const day = trips[0].days[0]
+  day.points.push({ ...day.points[0], id: 'back', transport: '建议地铁 · 约 8 分钟' })
+  await button(page, '刷新行程').click()
+  const legend = page.locator('.map-legend')
+  await expect(legend.locator('span')).toHaveText(['步行', '打车 / 驾车', '公交 / 轨道'])
+  const path = page.locator('.route-leg[stroke="#24568a"]')
+  await expect(path).toHaveAttribute('stroke-dasharray', '10 5 2 5')
+  await expect(page.locator('.timeline-connector[data-transport="transit"]')).toHaveCSS('border-left-style', 'dotted')
+  await expect(page.locator('.timeline li').last().locator('.leg-detail')).toHaveText('地图轨迹参考 1.6 公里')
+  await button(page, '直线箭头').click()
+  await expect(path).toHaveAttribute('stroke-dasharray', '3 6')
+  await expect(page.locator('.map-leg-pill [data-transport="transit"]')).toHaveText('公交')
+  await page.locator('.timeline li').last().locator('.point-badge').click()
+  await expect(page.locator('.pin.selected')).toHaveText('3')
+  await expect(path).toHaveClass(/selected/)
 })
 
 test.describe('mobile', () => {
@@ -155,10 +205,28 @@ test.describe('mobile', () => {
 test('both PNG downloads are 3400px wide and contain the rendered basemap', async ({ page, trips }) => {
   await expectDay(page, trips[0].days[0])
   await expect(page.locator('.leaflet-tile-loaded').first()).toBeVisible()
+  // Canvas text is rasterized in the download. Record its text and ink at paint time.
+  await page.evaluate(() => {
+    window.posterText = []
+    const paint = CanvasRenderingContext2D.prototype.fillText
+    CanvasRenderingContext2D.prototype.fillText = function (text, ...args) {
+      window.posterText.push({ text, color: this.fillStyle })
+      return paint.call(this, text, ...args)
+    }
+  })
   for (const [label, suffix] of [['保存高清地图图片', '-行程地图.png'], ['保存当日攻略长图', '-行程攻略长图.png']]) {
     const [download] = await Promise.all([page.waitForEvent('download'), button(page, label).click()])
     expect(await download.failure()).toBeNull()
     expect(download.suggestedFilename()).toContain(suffix)
+    const painted = await page.evaluate(() => window.posterText.splice(0))
+    const labels = painted.map(entry => entry.text)
+    expect(labels).toEqual(expect.arrayContaining(['步行', '打车 / 驾车', '打车']))
+    if (label === '保存当日攻略长图') {
+      expect(labels).toContain('步行 1 段 · 打车 1 段 · 路网参考 3.2 公里')
+      expect(painted).toContainEqual({ text: '交通建议：建议打车 · 3.1 公里约 13 分钟', color: '#8f3a11' })
+      expect(labels).toContain('↳ 地图轨迹参考 1.6 公里')
+      expect(labels.filter(text => text.includes('步行参考'))).toHaveLength(1)
+    }
     const png = await readFile(await download.path())
     expect(png.subarray(0, 8).toString('hex')).toBe('89504e470d0a1a0a')
     const { width, tileFraction } = await page.evaluate(async base64 => {

@@ -6,11 +6,11 @@ import { amapNearbyUrl } from '../shared/amap.js'
 import { meters } from '../shared/geo.js'
 import { layoutMapLabels } from '../shared/map-labels.js'
 import { arrowGlyph, routeArrows } from '../shared/route-arrows.js'
+import { legTransports, TRANSPORT_STYLES, transportStyle, usedTransportStyles } from '../shared/transport.js'
 import { normalizeTrip } from '../shared/trip-schema.js'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const defaultOutput = join(root, 'output')
-const modes = { walk: '步行路线', line: '直线串联' }
 const categories = { hotel: '酒店', sight: '景点', food: '美食', cafe: '咖啡', shop: '购物', transit: '交通', other: '其他' }
 const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }
 
@@ -42,10 +42,46 @@ const pinText = index => index === 0 ? '起' : String(index)
 const stepText = index => index === 0 ? '起点' : `站 ${index}`
 const round = number => Number(number.toFixed(2))
 
+function dashAttribute(style, mode) {
+  const dash = mode === 'line' ? style.lineDashArray : style.dashArray
+  return dash ? ` stroke-dasharray="${dash}"` : ''
+}
+
+function overlaps(a, b) {
+  return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y
+}
+
+function placeLegPills(legs, styles, labels, width, height) {
+  const pills = []
+  const w = 34, h = 18
+  legs.forEach(([a, b], index) => {
+    const style = styles[index]
+    const dx = b.x - a.x, dy = b.y - a.y
+    const length = Math.hypot(dx, dy)
+    if (style.kind === 'walk' || length < 70) return
+
+    // Offset perpendicular to the leg so the pill leaves its arrow and dashes visible.
+    const nx = dy / length, ny = -dx / length
+    const offset = (Math.abs(nx) * w + Math.abs(ny) * h) / 2 + 5
+    const candidates = []
+    for (const fraction of [0.5, 0.4, 0.6]) {
+      for (const side of [1, -1]) {
+        const x = Math.max(1, Math.min(width - w - 1, a.x + fraction * dx + side * offset * nx - w / 2))
+        const y = Math.max(1, Math.min(height - h - 1, a.y + fraction * dy + side * offset * ny - h / 2))
+        const box = { x, y, w, h, style }
+        if (!labels.some(label => overlaps(box, label))) candidates.push(box)
+      }
+    }
+    const chosen = candidates.find(box => !pills.some(pill => overlaps(box, pill))) ?? candidates[0]
+    if (chosen) pills.push(chosen)
+  })
+  return pills
+}
+
 function drawRoute(points, mode, width, height) {
   const stops = project(points, width, height)
   const legs = stops.slice(1).map((end, index) => [stops[index], end])
-  const color = mode === 'line' ? '#a84b2a' : '#10664e'
+  const legStyles = legTransports(points)
   const labels = points.map((p, i) => {
     const chars = Array.from(p.name)
     const limit = Math.max(1, Math.min(14, Math.floor((width - 34) / 14)))
@@ -58,7 +94,7 @@ function drawRoute(points, mode, width, height) {
   const visible = []
   const captions = boxes.map((box, i) => {
     const { x, y, w, h, ax, ay } = box
-    if (visible.some(b => x < b.x + b.w && x + w > b.x && y < b.y + b.h && y + h > b.y)) return ''
+    if (visible.some(b => overlaps(box, b))) return ''
     visible.push(box)
     const stop = stops[i]
     return `<g><title>${escapeHtml(points[i].name)}</title>
@@ -66,21 +102,26 @@ function drawRoute(points, mode, width, height) {
       <rect x="${round(x)}" y="${round(y)}" width="${w}" height="${h}" rx="3" fill="#fcfaf4" stroke="#d6cbb6"/>
       <text x="${round(x + w / 2)}" y="${round(y + h / 2 + 5)}" font-size="14">${escapeHtml(labels[i].text)}</text></g>`
   })
-  const arrows = routeArrows(legs, { labels: visible, stops, width, height })
+  const pills = placeLegPills(legs, legStyles, visible, width, height)
+  const arrows = routeArrows(legs, { labels: [...visible, ...pills], stops, width, height })
   const marked = new Set(arrows.map(a => a.leg))
   // Even a sub-pin-length connector has a direction. Scale a midpoint
   // glyph to the remaining segment if the shared placement found no room.
   legs.forEach(([a, b], index) => {
     const dx = b.x - a.x, dy = b.y - a.y
     if (!marked.has(index) && (dx || dy)) {
-      arrows.push({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2,
+      arrows.push({ leg: index, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2,
         angle: Math.atan2(dy, dx) * 180 / Math.PI, scale: Math.min(0.65, Math.hypot(dx, dy) / 20) })
     }
   })
-  return `<g stroke="${color}" stroke-width="3" fill="none"${mode === 'line' ? ' stroke-dasharray="7 5"' : ''}>
-    ${legs.map(([a, b]) => `<polyline points="${round(a.x)},${round(a.y)} ${round(b.x)},${round(b.y)}"/>`).join('')}</g>
-    <g fill="${color}" stroke="#fcfaf4" stroke-width="1">${arrows.map(a =>
-      `<path d="${arrowGlyph}" transform="translate(${round(a.x)} ${round(a.y)}) rotate(${round(a.angle)}) scale(${round(a.scale)})"/>`).join('')}</g>
+  return `<g fill="none" stroke-linejoin="round" stroke-linecap="round">
+    <path d="${stops.map((p, i) => `${i ? 'L' : 'M'}${round(p.x)} ${round(p.y)}`).join(' ')}" stroke="#fcfaf4" stroke-width="8"/>
+    ${legs.map(([a, b], i) => `<polyline points="${round(a.x)},${round(a.y)} ${round(b.x)},${round(b.y)}" stroke="${legStyles[i].color}" stroke-width="${legStyles[i].weight}"${dashAttribute(legStyles[i], mode)}/>`).join('')}</g>
+    <g stroke="#fcfaf4" stroke-width="1">${arrows.map(a =>
+      `<path d="${arrowGlyph}" fill="${legStyles[a.leg].arrowColor}" transform="translate(${round(a.x)} ${round(a.y)}) rotate(${round(a.angle)}) scale(${round(a.scale)})"/>`).join('')}</g>
+    ${pills.map(({ x, y, w, h, style }) => `<g class="leg-pill" transform="translate(${round(x)} ${round(y)})">
+      <rect width="${w}" height="${h}" rx="9" fill="${style.pillBg}" stroke="${style.pillBorder}"/>
+      <text x="${w / 2}" y="13" font-size="11" font-weight="bold" fill="${style.pillText}">${style.shortLabel}</text></g>`).join('')}
     ${captions.join('')}
     ${stops.map((p, i) => `<g class="pin" transform="translate(${round(p.x)} ${round(p.y)})"><title>${stepText(i)} · ${escapeHtml(points[i].name)}</title>
       <circle r="10" fill="${i ? '#10664e' : '#a84b2a'}" stroke="#fcfaf4" stroke-width="2"/>
@@ -109,11 +150,12 @@ function dateLabel(value) {
 const distance = length => length < 1000 ? `${Math.round(length)} m` : `${(length / 1000).toFixed(1)} km`
 
 function renderStop(point, index, legDistance) {
+  const style = transportStyle(point.transport)
   return `<li class="stop${point.highlight ? ' highlight' : ''}">
     <div class="stop-meta"><span>${stepText(index)}</span>${point.time ? `<b>${escapeHtml(point.time)}</b>` : ''}
       <span class="category">${categories[point.category]}</span></div>
     <h4>${escapeHtml(point.name)}</h4>
-    ${point.transport.trim() ? `<span class="stop-transport">${escapeHtml(point.transport)}</span>` : ''}
+    ${point.transport.trim() ? `<span class="stop-transport" data-transport="${style.kind}">${escapeHtml(point.transport)}</span>` : ''}
     ${point.address ? `<p class="address">${escapeHtml(point.address)}</p>` : ''}
     ${point.note ? `<p class="note">${escapeHtml(point.note)}</p>` : ''}
     ${point.budget ? `<span class="budget">${escapeHtml(point.budget)}</span>` : ''}
@@ -127,13 +169,20 @@ function renderDay(day, index) {
   const legs = day.points.map((p, i) => i ? meters(day.points[i - 1], p) : 0)
   const total = distance(legs.reduce((sum, leg) => sum + leg, 0))
   const headline = day.title || day.points[0]?.name || `第 ${n} 天行程`
+  const styles = usedTransportStyles(day.points)
+  const legStyles = legTransports(day.points)
+  const breakdown = styles.length > 1 ? styles.map(style =>
+    `${style.shortLabel} ${legStyles.filter(leg => leg.kind === style.kind).length} 段`).join(' · ') : ''
+  const modeLabel = day.mode === 'line' ? '直线串联' : breakdown || `${styles[0].shortLabel}路线`
   return `<article class="day-card" data-day="${n}" data-accent="${index % 5 + 1}" aria-labelledby="headline-${n}">
     <header class="day-head"><div class="issue"><strong>第 ${n} 天</strong><span>${escapeHtml(dateLabel(day.date))}</span>
-      <span class="mode">${modes[day.mode]}</span><span>${day.points.length} 站</span><span>直线 ${total}</span></div>
+      <span class="mode">${modeLabel}</span>${day.mode === 'line' && breakdown ? `<span>${breakdown}</span>` : ''}<span>${day.points.length} 站</span><span>直线 ${total}</span></div>
       <h2 id="headline-${n}">${escapeHtml(headline)}</h2>${day.subtitle ? `<p>${escapeHtml(day.subtitle)}</p>` : ''}</header>
     <div class="day-body"><div class="map-column">
       <figure><figcaption><h3>路线图</h3><span>站间直线示意</span></figcaption>
         ${renderDayRouteSvg(day, { width: 420, height: 280 })}
+        ${legStyles.length ? `<ul class="map-legend" aria-label="交通方式图例">${styles.map(style =>
+          `<li><svg width="42" height="12" viewBox="0 0 42 12" aria-hidden="true"><path d="M3 6h36" fill="none" stroke="${style.color}" stroke-width="${style.weight}" stroke-linecap="round"${dashAttribute(style, day.mode)}/></svg>${style.label}</li>`).join('')}</ul>` : ''}
         ${day.points.length ? `<ol class="crumbs" aria-label="经停顺序">${day.points.map((p, i) =>
           `<li><b>${stepText(i)}</b> ${escapeHtml(p.name)}</li>`).join('')}</ol>` : ''}
       </figure>
@@ -199,6 +248,9 @@ figcaption,.timeline > h3 { border-top: 2px solid var(--ink); padding: 9px 0 }
 figcaption { justify-content: space-between }
 figcaption span,.stop-meta,.stop-foot { font-size: .8rem; color: var(--muted) }
 .route-map { display: block; width: 100%; height: auto; border: 1px solid #c5bda9 }
+.map-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0; padding: 7px 0; list-style: none;
+  border-bottom: 1px solid var(--rule); font-size: .8rem }
+.map-legend li { display: flex; align-items: center; gap: 5px }
 .crumbs,.stops { padding: 0; list-style: none }
 .crumbs { display: flex; flex-wrap: wrap; gap: 3px 6px; padding: 11px 0; border-bottom: 1px solid var(--rule); font-size: .8rem }
 .crumbs li:not(:last-child)::after { content: ' →'; color: var(--muted) }
@@ -213,14 +265,16 @@ figcaption span,.stop-meta,.stop-foot { font-size: .8rem; color: var(--muted) }
 .category { margin-left: auto; background: #ede9db; color: #435549 }
 .stop h4 { font-size: 1.5rem; line-height: 1.36; margin: 5px 0 }
 .address { color: var(--muted); font-size: .88rem }
+${Object.values(TRANSPORT_STYLES).map(style => `.stop-transport[data-transport="${style.kind}"] {
+  --pill-bg: ${style.pillBg}; --pill-text: ${style.pillText}; --pill-border: ${style.pillBorder} }`).join('\n')}
 .stop-transport { display: inline-block; max-width: 100%; margin: 2px 0 6px; padding: 3px 10px; border-radius: 1em;
-  background: #e3eee6; color: #164d39; font-size: .85rem; font-weight: 600 }
+  background: var(--pill-bg); color: var(--pill-text); border: 1px solid var(--pill-border); font-size: .85rem; font-weight: 600 }
 .budget { display: inline-block; max-width: 100%; margin-top: 8px; border: 1px solid currentColor; color: var(--ochre) }
 .stop-foot { justify-content: space-between; margin-top: 10px; border-top: 1px solid var(--rule); padding-top: 7px; gap: 2px 10px }
 .stop-foot a { margin-left: auto }
 .highlight { background: #143d32; color: #fcfaf4; border-color: #143d32; border-left-color: #df9e59 }
 .highlight .category { background: #284e41; color: #fcfaf4 }
-.highlight .stop-transport { background: #f2dab0; color: #573917 }
+.highlight .stop-transport { background: #fff; border-inline-start: 4px solid var(--pill-border) }
 .highlight .stop-meta,.highlight .address,.highlight .stop-foot { color: #d3dfd4 }
 .highlight a,.highlight .budget { color: #df9e59 }
 .highlight .stop-foot { border-color: #547367 }

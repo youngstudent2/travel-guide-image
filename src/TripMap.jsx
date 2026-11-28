@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import {
@@ -9,13 +9,15 @@ import {
   Minus,
   Footprints,
   MoveUpRight,
+  Route,
   Layers,
   RefreshCw,
   X,
 } from 'lucide-react'
 import { arrowGlyph, routeArrows } from '../shared/route-arrows.js'
+import { legTransports, usedTransportStyles } from '../shared/transport.js'
 import { distanceText } from './model.js'
-import { distinctMapPoints, drawMapNames } from './MapNames.js'
+import { distinctMapPoints, drawMapNames, mixedLegCounts, transportPills } from './MapNames.js'
 import { downloadMapImage, downloadGuideImage } from './exportMap.js'
 
 const modes = [
@@ -89,17 +91,30 @@ function fit(map, places, legs = []) {
   })
 }
 
-function drawArrows(map, group, { paths, labels, stops }, color) {
+function drawRouteMarkers(map, group, { paths, labels, stops }, styles) {
   group.clearLayers()
   const { x: width, y: height } = map.getSize()
-  for (const arrow of routeArrows(paths, { labels, stops, width, height })) {
+  const pills = transportPills(paths, styles, labels, stops, width, height, 72)
+  for (const { x, y, w, h, style } of pills) {
+    const badge = document.createElement('span')
+    badge.textContent = style.shortLabel
+    badge.dataset.transport = style.kind
+    Object.assign(badge.style, {
+      background: style.pillBg, color: style.pillText, borderColor: style.pillBorder,
+    })
+    L.marker(map.containerPointToLatLng([x, y]), {
+      icon: L.divIcon({ className: 'map-leg-pill', html: badge, iconSize: [w, h], iconAnchor: [0, 0] }),
+      interactive: false, keyboard: false, zIndexOffset: 1200,
+    }).addTo(group)
+  }
+  for (const arrow of routeArrows(paths, { labels: [...labels, ...pills], stops, width, height })) {
     const html =
       '<svg viewBox="-12 -12 24 24" aria-hidden="true"><path d="' +
       arrowGlyph +
       '" transform="rotate(' +
       arrow.angle +
       ')" fill="' +
-      color +
+      (styles[arrow.leg]?.arrowColor || '#0b5842') +
       '" stroke="white" stroke-width="2.3" stroke-linejoin="round" paint-order="stroke fill"/></svg>'
     const loc = map.containerPointToLatLng([arrow.x, arrow.y])
     L.marker(loc, {
@@ -158,8 +173,9 @@ export default function TripMap({
     if (preset !== 'default') tileUrl += '?key=' + encodeURIComponent(cartoKey)
     credit = cartoCredit
   }
-  const ModeIcon = mode === 'line' ? MoveUpRight : Footprints
-  const stroke = mode === 'line' ? '#a84b2a' : '#147759'
+  const legStyles = useMemo(() => legTransports(day.points), [day.points])
+  const mixedCounts = mixedLegCounts(legStyles)
+  const ModeIcon = mode === 'line' ? MoveUpRight : mixedCounts ? Route : Footprints
   const coordsKey = day.points.map((p) => p.lon + ',' + p.lat).join(';')
   useEffect(() => {
     const map = L.map(container.current, {
@@ -223,23 +239,27 @@ export default function TripMap({
     const arrows = L.layerGroup().addTo(map)
     const entries = day.points.map((point, i) => ({
       point,
+      index: i,
+      selected: point.id === selected,
       type: i === 0 ? 'start' : 'stop',
       color: i === 0 ? '#884126' : '#174a3c',
       click: () => latest.current.onSelect(point),
     }))
-    for (const { point, type, click } of distinctMapPoints(entries)) {
+    for (const { point, index, type, selected: active, click } of distinctMapPoints(entries)) {
       L.marker(pos(point), {
         title: point.name,
         alt: point.name,
-        icon: icon('', type + (point.id === selected ? ' selected' : ''), 13),
-        zIndexOffset: 1000,
+        icon: icon(index ? String(index) : '起',
+          [type, point.highlight && 'highlighted', active && 'selected'].filter(Boolean).join(' '),
+          active ? 25 : 22),
+        zIndexOffset: active ? 1600 : 1000,
       })
         .on('click', click)
         .addTo(layer)
     }
     const updateLabels = () => {
       const layout = drawMapNames(map, labels, entries, route?.legs || [])
-      drawArrows(map, arrows, layout, stroke)
+      drawRouteMarkers(map, arrows, layout, legStyles)
     }
     updateLabels()
     map.on('zoomend moveend resize', updateLabels)
@@ -249,7 +269,7 @@ export default function TripMap({
       labels.remove()
       layer.remove()
     }
-  }, [day.points, selected, route, stroke])
+  }, [day.points, selected, route, legStyles])
   useEffect(() => {
     const map = mapRef.current,
       lines = L.layerGroup().addTo(map)
@@ -258,26 +278,44 @@ export default function TripMap({
         ? escapeText('步行路线 · ' + route.source)
         : ''
     if (attribution) map.attributionControl.addAttribution(attribution)
-    for (const leg of route?.legs || []) {
+    const activeLayers = []
+    for (const [i, leg] of (route?.legs || []).entries()) {
+      const arrival = day.points[i + 1]
+      const style = legStyles[i]
+      const active = arrival.id === selected
       const coords = leg.path.map(([x, y]) => [y, x])
-      L.polyline(coords, {
-        color: '#fff',
-        opacity: 0.92,
-        weight: 8,
+      const halo = L.polyline(coords, {
+        color: 'rgba(255, 253, 248, 0.94)',
+        opacity: 1,
+        weight: active ? 11 : 8.5,
         interactive: false,
       }).addTo(lines)
-      L.polyline(coords, {
-        color: stroke,
-        weight: 4.8,
-        interactive: false,
-        dashArray: mode === 'line' ? '9 6' : undefined,
+      const stroke = L.polyline(coords, {
+        className: 'route-leg' + (active ? ' selected' : ''),
+        color: style.color,
+        weight: active ? 7 : style.weight,
+        opacity: 1,
+        interactive: true,
+        dashArray: mode === 'line' ? style.lineDashArray : style.dashArray,
       }).addTo(lines)
+      const hit = L.polyline(coords, {
+        className: 'leg-hit', color: 'transparent', weight: 16, interactive: true,
+      }).addTo(lines)
+      const tooltip = document.createElement('span')
+      tooltip.textContent = `第 ${i === 0 ? '起' : i} → ${i + 1} 站 · ${arrival.transport || style.label}` +
+        (Number.isFinite(leg.distance) ? ' · ' + distanceText(leg.distance) : '')
+      hit.bindTooltip(tooltip, { sticky: true, className: 'leg-tooltip' })
+        .on('mouseover', () => stroke.setStyle({ weight: 7 }))
+        .on('mouseout', () => stroke.setStyle({ weight: active ? 7 : style.weight }))
+        .on('click', () => latest.current.onSelect(arrival))
+      if (active) activeLayers.push(halo, stroke, hit)
     }
+    activeLayers.forEach(layer => layer.bringToFront())
     return () => {
       lines.remove()
       if (attribution) map.attributionControl.removeAttribution(attribution)
     }
-  }, [route, mode, stroke])
+  }, [route, mode, legStyles, day.points, selected])
 
   async function exportImage(download) {
     setExportError('')
@@ -364,22 +402,49 @@ export default function TripMap({
           参数的 Carto 地址。
         </div>
       )}
-      {exportError && (
-        <div className="map-export-error floating" role="alert">
-          {exportError}
-          <button aria-label="关闭提示" onClick={() => setExportError('')}>
-            <X size={14} />
+      <div className="map-readout">
+        {exportError && (
+          <div className="map-export-error floating" role="alert">
+            {exportError}
+            <button aria-label="关闭提示" onClick={() => setExportError('')}>
+              <X size={14} />
+            </button>
+          </div>
+        )}
+        {tilesFailed && (
+          <button
+            className="tile-error floating"
+            onClick={() => tileLayer.current.redraw()}
+          >
+            底图加载失败 · 重试
           </button>
+        )}
+        {legStyles.length > 0 && <div className="map-legend floating" role="group" aria-label="交通图例">
+          {usedTransportStyles(day.points).map(style => (
+            <span key={style.kind} data-transport={style.kind}>
+              <svg width="30" height="10" aria-hidden="true">
+                <path d="M2 5H28" stroke={style.color} strokeWidth="3" strokeLinecap="round"
+                  strokeDasharray={mode === 'line' ? style.lineDashArray : style.dashArray} />
+              </svg>{style.label}
+            </span>
+          ))}
+        </div>}
+        <div className="route-summary floating" role="status">
+          <ModeIcon size={18} />
+          {route ? <>
+            {mixedCounts && <span>{mixedCounts} ·</span>}
+            <span>{mode === 'line' ? '直线总长' : mixedCounts ? '路线总长' : '步行全程'}{' '}
+              <b>{distanceText(route.distance)}</b></span>
+            {!mixedCounts && mode !== 'line' && Number.isFinite(route.duration) &&
+              <span>· 约 <b>{Math.round(route.duration / 60)}</b> 分钟</span>}
+            {route.source && <small>{route.source}</small>}
+          </> : <span>{status || (day.points.length < 2 ? '当天不足两个地点' : '正在读取步行路线…')}</span>}
+          {status && day.points.length >= 2 && <>
+            <button title="重新规划" aria-label="重新规划" onClick={onRetry}><RefreshCw size={15} /> 重试</button>
+            <span>可切换至直线箭头</span>
+          </>}
         </div>
-      )}
-      {tilesFailed && (
-        <button
-          className="tile-error floating"
-          onClick={() => tileLayer.current.redraw()}
-        >
-          底图加载失败 · 重试
-        </button>
-      )}
+      </div>
       <div className="map-zooms floating">
         {[
           [Plus, 1, '放大'],
@@ -394,38 +459,6 @@ export default function TripMap({
             <Icon size={18} />
           </button>
         ))}
-      </div>
-      <div className="route-summary floating" role="status">
-        <ModeIcon size={19} />
-        {route ? (
-          <>
-            <span>
-              {mode === 'line' ? '直线总长' : '步行路线总长'}{' '}
-              <b>{distanceText(route.distance)}</b>
-            </span>
-            {mode !== 'line' && Number.isFinite(route.duration) && (
-              <span className="duration">
-                · 约 <b>{Math.round(route.duration / 60)}</b> 分钟
-              </span>
-            )}
-            {route.source && <small>{route.source}</small>}
-          </>
-        ) : (
-          <span>
-            {status ||
-              (day.points.length < 2
-                ? '当天不足两个地点'
-                : '正在读取步行路线…')}
-          </span>
-        )}
-        {status && day.points.length >= 2 && (
-          <>
-            <button title="重新规划" aria-label="重新规划" onClick={onRetry}>
-              <RefreshCw size={15} /> 重试
-            </button>
-            <span>可切换至直线箭头</span>
-          </>
-        )}
       </div>
     </section>
   )
