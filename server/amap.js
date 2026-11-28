@@ -182,14 +182,16 @@ export async function routeWithClient(client, points, mode, { city } = {}) {
     const distance = number(leg.distance ?? route.distance)
     const duration = number(leg.duration ?? leg.cost?.duration)
     if (distance === null || duration === null) throw new AmapError('AMAP_UNAVAILABLE')
-    let path = transit ? transitPath(leg.segments ?? []) : geometry(leg)
-    if (transit) path = [parsePair(origin), ...path, parsePair(destination)]
+    const exactPath = transit ? transitPath(leg.segments ?? []) : geometry(leg)
+    const approximateGeometry = exactPath.length < 2
+    let path = exactPath.length >= 2 ? exactPath : [parsePair(origin), parsePair(destination)].filter(Boolean)
+    if (transit && !approximateGeometry) path = [parsePair(origin), ...path, parsePair(destination)].filter(Boolean)
     if (path.length < 2) throw new AmapError('AMAP_UNAVAILABLE', '高德未返回可绘制的路线。')
     const coords = path.filter(([x, y], j) => !j || path[j - 1][0] !== x || path[j - 1][1] !== y).map(toWgs)
     if (coords.length === 1) coords.push([...coords[0]])
     const summary = text(leg.summary, leg.strategy, leg.steps?.[0]?.instruction,
       transit && leg.segments?.map(s => s.bus?.buslines?.[0]?.name || s.railway?.name).filter(Boolean).join(' → '))
-    legs.push({ distance, duration, path: coords, summary })
+    legs.push({ distance, duration, path: coords, summary, ...(approximateGeometry && { approximateGeometry: true }) })
   }
   return { distance: legs.reduce((sum, leg) => sum + leg.distance, 0),
     duration: legs.reduce((sum, leg) => sum + leg.duration, 0), legs }

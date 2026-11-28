@@ -111,6 +111,19 @@ for (const [mode, tool] of [['walk', 'maps_direction_walking'], ['drive', 'maps_
   })
 }
 
+test('walk and drive preserve distance and duration when Amap MCP omits polylines', async () => {
+  const client = mockClient(() => ok({
+    paths: [{ distance: '3148', duration: '780', steps: [{ instruction: '沿蟠龙路向北行驶' }] }],
+  }))
+  const data = await routeWithClient(client, [start, end], 'drive')
+  assert.deepEqual([data.distance, data.duration, data.legs.length], [3148, 780, 1])
+  assert.equal(data.legs[0].summary, '沿蟠龙路向北行驶')
+  assert.equal(data.legs[0].approximateGeometry, true)
+  assert.equal(data.legs[0].path.length, 2)
+  checkPoint({ lon: data.legs[0].path[0][0], lat: data.legs[0].path[0][1] }, start)
+  checkPoint({ lon: data.legs[0].path[1][0], lat: data.legs[0].path[1][1] }, end)
+})
+
 test('transit resolves a municipality once and preserves walk, bus, rail and missing geometry', async () => {
   const calls = [], locations = [start, mid, end, { lon: 120.127, lat: 30.249 }].map(gcj)
   const client = mockClient((name, args) => {
