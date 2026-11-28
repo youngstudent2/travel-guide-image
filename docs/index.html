@@ -145,24 +145,75 @@
   }
 
   /* 2x2 live feature cards */
-  #features .panel { --p-h: 344px; max-height: 468px; }
+  #features .panel { --p-h: 368px; }
   #features .panel--dg { background: var(--surface); border: 1px solid var(--line); }
-  #features .stage > .at-rise { --ay: clamp(22px, 5%, 36px); }
+  #features .stage > .at-rise { --ay: clamp(22px, 5%, 32px); }
+  #features .ui-pipe__log {
+    display: block; padding: 10px 14px; border-top: 1px solid var(--u-line);
+    background: var(--u-fill); font: 12px/19px var(--font-mono); color: var(--u-text-2);
+  }
   @media (min-width: 1024px) {
     #features .card--open { justify-content: flex-start; }
   }
   @media (min-width: 640px) and (max-width: 1023px) {
     #showcase { --h: 2; }
     #features { --h: 2; }
-    #features .panel { --p-h: 248px; max-height: none; }
+    #features .panel { --p-h: 280px; }
   }
   @media (max-width: 639px) {
-    #features .panel { --p-h: 204px; max-height: none; }
-    #features .ui-chat__day { display: none; }
+    #features .panel { --p-h: 210px; }
+    #features .ui-chat__day, #features .ui-pipe__log { display: none; }
     #features .stage { --fade-h: 40px; }
   }
 
+  /* Tall desktop & 2K/4K screens (1080p+, 2560x1440, 4K):
+     Prevent 100svh / 200svh from stretching sections and .g2 rows into giant empty voids. */
+  @media (min-width: 1800px) {
+    :root { --container: 1380px; }
+  }
+  @media (min-width: 1024px) and (min-height: 920px) {
+    main > section.hero {
+      height: 100svh;
+      max-height: 1440px;
+      min-height: 780px;
+    }
+    main > section.hero > .wrap > .hero-text.hero__grid {
+      grid-template-rows: auto;
+      align-content: center;
+      align-items: center;
+    }
+    main > section.hero .hero__text {
+      align-self: center;
+    }
+    main > section.hero .hero__art {
+      height: clamp(640px, 60svh, 780px);
+      align-self: center;
+    }
+    main > section:not(.hero), footer.closing {
+      height: auto;
+      min-height: 0;
+      padding-block: 88px;
+    }
+    main > section:not(.hero) > .wrap, footer.closing > .wrap {
+      height: auto;
+    }
+    main > section.g2 > .wrap {
+      display: flex;
+      flex-direction: column;
+      row-gap: 48px;
+    }
+    main > section.g2 > .wrap > .group > .grid:last-child,
+    main > section.g2 > .wrap > .grid:last-child {
+      flex: 0 0 auto;
+    }
+    #showcase .showcase-panel { height: 540px; }
+    #features .panel { height: 404px; min-height: 404px; max-height: 404px; }
+    #workflow .stats { margin-top: 56px; }
+    footer.closing > .wrap { grid-template-rows: auto auto; row-gap: 64px; }
+  }
+
   /* Statement screen spacing */
+  #workflow { overflow: clip; }
   #workflow .mo-la__type { max-width: 12ch; line-height: 1.14; }
   #workflow .stats { margin-top: auto; padding-top: var(--s-7); border-top: 1px solid var(--line); }
   #workflow .stats dt { font-size: var(--t-small); color: var(--muted); }
