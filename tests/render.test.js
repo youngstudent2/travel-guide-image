@@ -60,7 +60,7 @@ async function openBrowser(t) {
 }
 
 const articles = html => [...html.matchAll(/<article\b[^>]*>([\s\S]*?)<\/article>/g)].map(m => m[1])
-const crumbNames = html => [...html.match(/<div class="order">([\s\S]*?)<\/div>/)[1].matchAll(/<span>(.*?)<\/span>/g)].map(m => m[1])
+const stopNames = html => [...html.matchAll(/<strong class="stop-name"><span class="badge"[^>]*>[^<]+<\/span>(.*?)<\/strong>/g)].map(m => m[1])
 
 test('flat trips preserve every leg, field notes, and shared anchors without network access', async t => {
   t.mock.method(globalThis, 'fetch', () => assert.fail('offline export fetched an asset'))
@@ -73,7 +73,7 @@ test('flat trips preserve every leg, field notes, and shared anchors without net
     assert.deepEqual(result.dayImages, [])
     assert.deepEqual(result.cardImages, [])
     const html = await readFile(result.htmlPath, 'utf8')
-    assert.doesNotMatch(html, /NaN|Infinity|<image |<img /)
+    assert.doesNotMatch(html, /NaN|Infinity|<image |<img |class="credit"|class="order"/)
     const sheets = [...html.matchAll(/<section class="day-sheet"[^>]*>([\s\S]*?)<\/section>/g)]
     assert.equal(sheets.length, trip.days.length)
     for (const [i, day] of trip.days.entries()) {
@@ -82,11 +82,11 @@ test('flat trips preserve every leg, field notes, and shared anchors without net
       else assert.ok(cards.length >= 2 && cards.length <= 3)
       const itinerary = []
       for (const [j, card] of cards.entries()) {
-        const names = crumbNames(card)
+        const names = stopNames(card)
         if (j > 0) assert.equal(names[0], itinerary.at(-1))
         itinerary.push(...names.slice(j ? 1 : 0))
       }
-      assert.deepEqual(itinerary, day.points.map(p => p.shortName || p.name))
+      assert.deepEqual(itinerary, day.points.map(p => p.name))
       for (const p of day.points) assert.ok(sheets[i][1].includes(p.note))
     }
   }
@@ -97,14 +97,16 @@ test('authored cards keep editorial copy, page numbers and scoped transport keys
   const result = await renderGuide(authored, { ...offline, outputDir:await workspace(t) })
   const html = await readFile(result.htmlPath, 'utf8')
   const [first, second, empty] = articles(html)
-  assert.match(first, /01 · 清晨<\/strong><span>1 \/ 2/)
-  assert.match(second, /02 · 下午<\/strong><span>2 \/ 2/)
+  assert.match(first, /class="card-period">清晨<\/span>/)
+  assert.match(first, /class="card-index">1 \/ 2<\/span>/)
+  assert.match(second, /class="card-period">下午<\/span>沿溪回程/)
+  assert.match(second, /class="card-index">2 \/ 2<\/span>/)
   assert.equal(html.match(/<header class="masthead">/g).length, 2)
   assert.match(html, /第 1 天 · 11月28日星期六/)
-  assert.match(html, /2 个时段<\/strong><span>步行 1 段 · 打车 1 段 · 公交 1 段/)
+  assert.match(html, /步行 1 段 · 打车 1 段 · 公交 1 段/)
   assert.match(html, /沿岸 &lt;慢走&gt;/)
   assert.match(html, /出发提醒<\/strong>带水 &amp; 雨具/)
-  assert.doesNotMatch(first + second, /星期六|带水|第 1 天/)
+  assert.doesNotMatch(first + second, /星期六|带水|第 1 天|class="credit"/)
   assert.match(first, /打车 1 段 · 公交 1 段/)
   assert.match(first, /&lt;script&gt;alert\(&quot;假站&quot;\)&lt;\/script&gt;/)
   assert.doesNotMatch(html, /<script>alert|另存的平面行程|NaN|undefined|Infinity/)
@@ -235,9 +237,9 @@ test('route vertices, tile grid, bounded fetches, photo cache and provider fallb
   assert.equal((html.match(/data-geometry="osrm"/g) || []).length, 1)
   assert.match(html, /<div class="hero duo">/)
   assert.match(html, /object-position:25% 70%/)
-  assert.match(html, /林 &amp; 江/)
   assert.match(html, /alt="桥与「溪流」 &lt;清晨&gt;"/)
   assert.match(html, /© Test &amp; OSM/)
+  assert.equal((html.match(/© Test &amp; OSM/g) || []).length, 1)
   assert.doesNotMatch(html, /https:\/\/(tiles|photos|routes)\.example/)
   const browser = await openBrowser(t)
   const page = await browser.newPage({ offline:true })
@@ -265,8 +267,7 @@ test('route vertices, tile grid, bounded fetches, photo cache and provider fallb
   process.env.WALK_ROUTE_URL += 'unavailable/'
   await renderGuide(trip, { ...opts, cacheDir:join(dir, 'empty') })
   const fallback = await readFile(result.htmlPath, 'utf8')
-  assert.match(fallback, /底图：示意网格/)
-  assert.doesNotMatch(fallback, /<image |<figure |data-geometry="osrm"/)
+  assert.doesNotMatch(fallback, /<image |<figure |data-geometry="osrm"|class="day-foot"/)
 })
 
 test('headless export decodes at retina width, stitches all cards, and the offline atlas navigates and prints', async t => {
@@ -294,7 +295,7 @@ test('headless export decodes at retina width, stitches all cards, and the offli
     await page.setViewportSize({ width:720, height:1000 })
     await page.goto(pathToFileURL(result.htmlPath).href)
     const masthead = page.locator('.day-sheet:visible .masthead')
-    assert.ok(Math.abs(sizes[0] - sizes[2] - sizes[3] - 2 * ((await masthead.boundingBox()).height + 8)) <= 5)
+    assert.ok(Math.abs(sizes[0] - sizes[2] - sizes[3] - 2 * (await masthead.boundingBox()).height) <= 5)
     assert.equal(await page.getByRole('button', { name:'步行路网' }).isDisabled(), true)
     await page.getByRole('button', { name:'下一天' }).click()
     assert.equal(await page.locator('.day-sheet:visible').getAttribute('data-day'), '2')

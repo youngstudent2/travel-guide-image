@@ -309,62 +309,58 @@ nav { position:sticky; top:8px; z-index:1; padding:10px 14px; background:var(--p
 select,button { font-family:inherit; font-size:14px; font-weight:600; line-height:1.4; padding:7px 12px; border:1px solid #c5bda9; border-radius:5px; color:var(--secondary); background:#fffdf8; cursor:pointer }
 select { flex:1; min-width:5em }
 button:enabled:hover,select:hover { background:#f3efe4 }
-button:disabled { color:#68776e; background:#f3efe4; cursor:default }
+button:disabled { color:var(--muted); background:#f3efe4; cursor:default }
 button[aria-pressed=true],button[aria-pressed=true]:hover { background:#10664e; color:white; border-color:#10664e }
 :focus-visible { outline:3px solid #c98232; outline-offset:2px }
 
-.day-sheet { --gutter:32px; background:var(--paper); box-shadow:0 8px 24px #18272116; overflow-wrap:anywhere }
-.masthead { padding:28px var(--gutter) 22px; border-top:5px solid var(--accent); border-bottom:1px solid #dfd7c7 }
-.day-meta,.period-row,.maphead { display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:6px 14px }
-.day-meta,.period-row { color:var(--muted); font-size:13px; line-height:1.5 }
-.day-meta b,.period-row strong,.maphead strong { color:var(--accent) }
+.day-sheet { --gutter:28px; background:var(--paper); box-shadow:0 8px 24px #18272116; overflow-wrap:anywhere }
+.masthead { padding:22px var(--gutter) 18px; border-top:5px solid var(--accent); border-bottom:1px solid #dfd7c7 }
+.masthead-row,.card-title-row,.maphead { display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:6px 14px }
+.day-badge { font-size:13px; font-weight:700; color:var(--accent); white-space:nowrap }
+.card-index { font-size:12.5px; font-weight:600; color:var(--muted); white-space:nowrap }
+.maphead strong { color:var(--accent); font-size:14px; line-height:1.45 }
 h1,h2 { margin:0; font-family:var(--serif); font-weight:700; text-wrap:balance }
-h1 { margin-top:12px; font-size:30px; line-height:1.3; letter-spacing:-.02em }
-.subtitle,.intro,.morning,.map-caption,.notes { text-wrap:pretty }
-.subtitle { max-width:38em; margin:7px 0 0; font-size:15px; line-height:1.6; color:var(--secondary) }
-.glance { display:flex; align-items:baseline; flex-wrap:wrap; gap:4px 18px; margin-top:16px; padding:10px 14px; background:#f3ede0; border-radius:6px; font-size:14px; line-height:1.5; color:var(--secondary) }
-.morning { margin:10px 0 0; font-size:14px; line-height:1.6; color:var(--secondary) }
-.morning strong { color:var(--muted); margin-right:.65em }
+h1 { font-size:27px; line-height:1.3; letter-spacing:-.02em }
+.subtitle,.intro,.morning,.notes { text-wrap:pretty }
+.subtitle { max-width:40em; margin:6px 0 0; font-size:14.5px; line-height:1.58; color:var(--secondary) }
+.morning { margin:10px 0 0; padding:8px 12px; background:#f3ede0; border-radius:6px; font-size:13.5px; line-height:1.55; color:var(--secondary) }
+.morning strong { color:var(--ink); margin-right:.55em }
 
-.card { padding-top:26px; background:#fcfaf4 }
-.card + .card { margin-top:8px; border-top:1px solid var(--rule) }
+.card { padding:22px 0 24px; background:#fcfaf4 }
+.card + .card { border-top:1px solid var(--rule) }
 .card-head { padding:0 var(--gutter) }
-.period-row strong { font-size:14px }
-h2 { margin-top:6px; font-size:23px; line-height:1.35 }
-.intro { margin:6px 0 0; font-size:15.5px; line-height:1.65; color:var(--secondary) }
-.hero { display:grid; height:230px; margin:16px var(--gutter) 0; border:1px solid var(--rule); border-radius:8px; overflow:hidden }
-.hero.duo { height:200px; grid-template-columns:1.55fr 1fr; gap:6px }
+h2 { font-size:21px; line-height:1.35 }
+.card-period { color:var(--accent); font-family:"Noto Sans SC","PingFang SC","Microsoft YaHei UI",system-ui,sans-serif; font-size:14px; font-weight:700; margin-right:8px }
+.intro { margin:6px 0 0; font-size:14.5px; line-height:1.62; color:var(--secondary) }
+.hero { display:grid; height:200px; margin:14px var(--gutter) 0; border-radius:6px; overflow:hidden }
+.hero.duo { height:180px; grid-template-columns:1.55fr 1fr; gap:6px }
 .photo { min-width:0; min-height:0; margin:0; position:relative }
 .photo img { display:block; width:100%; height:100%; object-fit:cover }
-.photo figcaption { position:absolute; inset:auto 0 0; padding:34px 12px 9px; background:linear-gradient(transparent, rgba(20,32,26,.72)); font-size:13px; line-height:1.5; color:white; text-shadow:0 1px 2px #14201a }
+.photo figcaption { position:absolute; inset:auto 0 0; padding:28px 12px 8px; background:linear-gradient(transparent, rgba(20,32,26,.72)); font-size:12.5px; line-height:1.45; color:white; text-shadow:0 1px 2px #14201a }
 
-.mapblock { margin:20px var(--gutter) 0 }
-.maphead strong { font-size:14.5px; line-height:1.5 }
+.mapblock { margin:16px var(--gutter) 0 }
 .keys,.key { display:inline-flex; align-items:center; gap:10px }
-.key { gap:4px; font-size:13px; color:var(--secondary); white-space:nowrap }
-.key svg { width:21px; height:15px }
-.order { display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 6px; margin:5px 0 9px; color:var(--secondary); font-size:14px; line-height:1.5 }
-.order i { font-style:normal; color:var(--muted) }
-.map-frame { padding:6px; background:#f3ede0; border:1px solid #d2c8b4; border-radius:8px }
+.key { gap:4px; font-size:12.5px; color:var(--secondary); white-space:nowrap }
+.key svg { width:20px; height:14px }
+.map-frame { margin-top:8px; padding:6px; background:#f3ede0; border:1px solid #d2c8b4; border-radius:8px }
 .map-frame>svg { width:100%; height:auto; display:block }
 .tiles { filter:saturate(.72) contrast(.94) brightness(1.02) }
 .real,.road-view .direct { display:none }
 .road-view .real { display:inline }
-.map-caption { margin:8px 0 0; color:#4a5c53; font-size:13.5px; line-height:1.6 }
 
-.stop-list { margin:18px var(--gutter) 0; padding:0; list-style:none; border-bottom:1px solid #e6decb }
-.stop-list li { display:grid; grid-template-columns:54px minmax(0,1fr); align-items:baseline; padding:9px 0; border-top:1px solid #e6decb }
-.stop-time { font-size:14px; font-weight:600; color:var(--muted) }
+.stop-list { margin:14px var(--gutter) 0; padding:0; list-style:none; border-bottom:1px solid #e6decb }
+.stop-list li { display:grid; grid-template-columns:52px minmax(0,1fr); align-items:baseline; padding:7px 0; border-top:1px solid #e6decb }
+.stop-time { font-size:13.5px; font-weight:600; color:var(--muted) }
 .stop-main { display:flex; align-items:baseline; flex-wrap:wrap; gap:4px 6px }
-.stop-name { display:inline-flex; align-items:baseline; gap:6px; font-size:15px; line-height:1.55 }
+.stop-name { display:inline-flex; align-items:baseline; gap:6px; font-size:14.5px; line-height:1.5 }
 .badge { align-self:baseline; flex:none; min-width:18px; height:18px; line-height:18px; border-radius:50%; color:white; background:var(--pin); text-align:center; font-size:11px; font-weight:700 }
-.pill { display:inline-block; max-width:100%; padding:2px 7px; border-radius:5px; font-size:12px; line-height:1.5; color:#504c40; background:#eee9dc }
+.pill { display:inline-block; max-width:100%; padding:1.5px 7px; border-radius:5px; font-size:12px; line-height:1.45; color:#504c40; background:#eee9dc }
 .rating { color:#7a4710; background:#f6ead7 }
 .arrival { color:var(--pill-text); background:var(--pill-bg); box-shadow:inset 0 0 0 1px var(--pill-border) }
-.notes { margin:16px var(--gutter) 0; font-size:15px; line-height:1.72; color:#2b3d35 }
+.notes { margin:12px var(--gutter) 0; font-size:14.5px; line-height:1.68; color:#2b3d35 }
 .notes p { margin:0 }
-.notes p + p { margin-top:10px }
-.credit { padding:14px var(--gutter) 24px; font-size:11px; line-height:1.5; color:#68776e }
+.notes p + p { margin-top:8px }
+.day-foot { padding:10px var(--gutter) 14px; border-top:1px solid #e6decb; font-size:11px; line-height:1.4; color:var(--muted); text-align:right }
 .render-capture { padding:0 }
 .render-capture nav { display:none }
 .render-capture .day-sheet { width:680px; margin:0; box-shadow:none }
@@ -411,12 +407,11 @@ function breakdown(legs) {
 }
 
 function masthead(trip, day, cards, di) {
-  const dayLabel = ['第 ' + (di + 1) + ' 天', dateLabel(day.date)].filter(Boolean).join(' · ')
   const summary = breakdown(cards.flatMap(c => legTransports(c.points)))
+  const dayLabel = ['第 ' + (di + 1) + ' 天', dateLabel(day.date), summary].filter(Boolean).join(' · ')
   const morning = [day.morningTitle, day.morningNote].filter(Boolean).join('　')
-  return `<header class="masthead"><div class="day-meta"><span>${esc(trip.title)}</span><b>${esc(dayLabel)}</b></div>
-    <h1>${esc(day.title || trip.destination || trip.title)}</h1>${day.subtitle ? '<p class="subtitle">' + esc(day.subtitle) + '</p>' : ''}
-    <div class="glance"><strong>${cards.length} 个时段</strong>${summary ? '<span>' + esc(summary) + '</span>' : ''}</div>
+  return `<header class="masthead"><div class="masthead-row"><h1>${esc(day.title || trip.destination || trip.title)}</h1><span class="day-badge">${esc(dayLabel)}</span></div>
+    ${day.subtitle ? '<p class="subtitle">' + esc(day.subtitle) + '</p>' : ''}
     ${morning ? '<p class="morning"><strong>出发提醒</strong>' + esc(morning) + '</p>' : ''}</header>`
 }
 
@@ -425,12 +420,6 @@ function dateLabel(date) {
   const dt = new Date(date + 'T00:00:00Z')
   if (!Number.isFinite(dt.getTime())) return date
   return new Intl.DateTimeFormat('zh-CN', { month:'long', day:'numeric', weekday:'long', timeZone:'UTC' }).format(dt)
-}
-
-function pacingLine(points) {
-  const timed = points.filter(p => p.time)
-  const landmarks = timed.length <= 4 ? timed : [timed[0], timed[Math.floor(timed.length / 2)], timed.at(-1)]
-  return landmarks.map(p => (p.time.match(/\d{1,2}:\d{2}/)?.[0] || p.time) + ' ' + stopName(p)).join(' → ')
 }
 
 async function cardHtml(card, di, ci, count, opts) {
@@ -442,20 +431,18 @@ async function cardHtml(card, di, ci, count, opts) {
   const summary = card.mapSummary || breakdown(legs) || '站点位置'
   const keys = [...new Set(legs)].map(s => `<span class="key" data-kind="${s.kind}"><svg viewBox="0 0 21 15" aria-hidden="true"><path d="M0 7.5h16" stroke="${s.color}" stroke-width="3"/><path d="M12 2l8 5.5-8 5.5z" fill="${s.arrowColor}"/></svg>${s.shortLabel}</span>`).join('')
   const title = card.title || (points.length > 1 ? stopName(points[0]) + '至' + stopName(points.at(-1)) : points[0]?.name)
-  const pacing = card.mapCaption || pacingLine(points)
+  const periodPrefix = card.period && card.period !== title ? `<span class="card-period">${esc(card.period)}</span>` : ''
   const notes = fieldNotes(card)
-  const hasAmap = [...card.notes, ...points.flatMap(p => [p.note, p.transport])].some(text => /高德/.test(text))
-  const credits = [map.tiled ? opts.attribution : '底图：示意网格', map.routed ? '步行路网：OSRM' : '', hasAmap ? '实查来源：高德' : ''].filter(Boolean)
-  const photoCredits = photos.map((p, i) => p.credit ? `<span data-credit="${i}">　/　${esc(p.credit)}</span>` : '').join('')
-  return `<article class="card"${map.routed ? ' data-routed' : ''}>
-    <header class="card-head"><div class="period-row"><strong>${String(ci + 1).padStart(2, '0')} · ${esc(card.period || '行程')}</strong><span>${ci + 1} / ${count}</span></div>
-    ${title ? '<h2>' + esc(title) + '</h2>' : ''}${card.intro ? '<p class="intro">' + esc(card.intro) + '</p>' : ''}</header>
+  return {
+    tiled: map.tiled,
+    html: `<article class="card"${map.routed ? ' data-routed' : ''}>
+    <header class="card-head"><div class="card-title-row"><h2>${periodPrefix}${esc(title || card.period || '行程')}</h2>${count > 1 ? `<span class="card-index">${ci + 1} / ${count}</span>` : ''}</div>
+    ${card.intro ? '<p class="intro">' + esc(card.intro) + '</p>' : ''}</header>
     ${hero ? `<div class="hero${photos.length === 2 ? ' duo' : ''}">${hero}</div>` : ''}
     ${points.length ? `<div class="mapblock"><div class="maphead"><strong>${esc(summary)}</strong><span class="keys">${keys}</span></div>
-    <div class="order">${points.map(p => '<span>' + esc(stopName(p)) + '</span>').join('<i aria-hidden="true">→</i>')}</div>
-    <div class="map-frame">${map.svg}</div>${pacing ? '<p class="map-caption">' + esc(pacing) + '</p>' : ''}</div>` : '<p class="notes">本时段暂无站点。</p>'}
-    ${stopList(points, map.pinByCoord)}${notes ? '<div class="notes">' + notes + '</div>' : ''}
-    <footer class="credit">${points.length ? credits.map(esc).join('　/　') : ''}${photoCredits}</footer></article>`
+    <div class="map-frame">${map.svg}</div></div>` : '<p class="notes">本时段暂无站点。</p>'}
+    ${stopList(points, map.pinByCoord)}${notes ? '<div class="notes">' + notes + '</div>' : ''}</article>`,
+  }
 }
 
 // Kept entirely local: navigating, switching layers and printing work from file://.
@@ -465,7 +452,6 @@ function atlasControls() {
     try { await img.decode() }
     catch {
       const figure = img.closest('figure'), hero = figure.parentNode
-      hero.closest('.card').querySelector('[data-credit="' + figure.dataset.photo + '"]')?.remove()
       figure.remove()
       hero.classList.remove('duo')
       if (!hero.children.length) hero.remove()
@@ -500,9 +486,11 @@ function atlasControls() {
 async function buildHtml(trip, days, opts) {
   const sheets = [], choices = []
   for (const [di, day] of trip.days.entries()) {
-    const cards = []
-    for (const [ci, card] of days[di].entries()) cards.push(await cardHtml(card, di, ci, days[di].length, opts))
-    sheets.push(`<section class="day-sheet" data-day="${di + 1}" style="--accent:var(--day${di % 5 + 1})"${di ? ' hidden' : ''}>${masthead(trip, day, days[di], di)}${cards.join('\n')}</section>`)
+    const built = []
+    for (const [ci, card] of days[di].entries()) built.push(await cardHtml(card, di, ci, days[di].length, opts))
+    const hasTiles = built.some(c => c.tiled)
+    const foot = hasTiles ? `<footer class="day-foot">${esc(opts.attribution)}</footer>` : ''
+    sheets.push(`<section class="day-sheet" data-day="${di + 1}" style="--accent:var(--day${di % 5 + 1})"${di ? ' hidden' : ''}>${masthead(trip, day, days[di], di)}${built.map(c => c.html).join('\n')}${foot}</section>`)
     choices.push(`<option value="${di + 1}">第${di + 1}天　${esc(day.title || dateLabel(day.date))}</option>`)
   }
   return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(trip.title)}</title><style>${css}</style></head>
